@@ -1,0 +1,15 @@
+data: 2026-10-21T08:56:58-03:00
+kernel: 6.18.33.2-microsoft-standard-WSL2
+docker: Docker version 29.8.0, build 88096ef
+containerlab:     version: 0.79.0
+tetragon image: quay.io/cilium/tetragon:v1.7.0
+imagem: falcosecurity/falco:latest 69e957f91b3a
+imagem: nginx:alpine 892bb2152464
+imagem: alpine:latest 294b683cb724
+imagem: quay.io/cilium/tetragon:v1.7.0 deda51c3f88e
+imagem: aquasec/tracee:latest cfbbfee972e6
+CONFIG_BPF_LSM=y
+CONFIG_HAVE_FUNCTION_ERROR_INJECTION=y
+CONFIG_DEBUG_INFO_BTF=y
+# CONFIG_FUNCTION_ERROR_INJECTION is not set
+memoria(MB): Mem:            7658         904        5781           4        1126        6753

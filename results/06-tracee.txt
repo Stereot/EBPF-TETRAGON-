@@ -1,0 +1,6 @@
+# Tracee (aquasec/tracee:latest, id cfbbfee972e6) no mesmo caso (2026-10-21T09:09:00-03:00)
+iniciou no kernel do WSL: sim (container Up)
+evento coletado: security_file_open, sem filtro de caminho
+total de eventos em ~30s de WSL ocioso + 2 leituras do segredo: 1062
+eventos do segredo (campos observados): processName=cat, userId=0/1000, hostName=server, containerId presente
+bloqueio: nao testado (o modo trace apenas observa); a validar na documentacao

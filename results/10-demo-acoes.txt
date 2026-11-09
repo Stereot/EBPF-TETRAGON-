@@ -1,0 +1,24 @@
+acao: Post  ->  so observa: leitura permitida e evento gerado
+  exit=0   saida: dado sensivel do lab
+  contadores: NPOST=4  NENFORCE=0  NMONITOR=0
+
+acao: NoPost  ->  leitura permitida e NENHUM evento (suprime ruido)
+  exit=0   saida: dado sensivel do lab
+  contadores: NPOST=0  NENFORCE=0  NMONITOR=0
+
+acao: Sigkill  ->  processo morto antes de ler
+  exit=137   saida: (nenhuma)
+  contadores: NPOST=2  NENFORCE=2  NMONITOR=0
+
+acao: Signal  ->  processo recebe SIGTERM (143)
+  exit=143   saida: (nenhuma)
+  contadores: NPOST=2  NENFORCE=2  NMONITOR=0
+
+acao: Override  ->  operacao falha com erro; processo continua vivo
+  exit=1   saida: cat: read error: Operation not permitted
+  contadores: NPOST=2  NENFORCE=2  NMONITOR=0
+
+acao: monitor  ->  ensaio: NAO bloqueia, so conta o que bloquearia (NMONITOR)
+  exit=0   saida: dado sensivel do lab
+  contadores: NPOST=4  NENFORCE=0  NMONITOR=4
+

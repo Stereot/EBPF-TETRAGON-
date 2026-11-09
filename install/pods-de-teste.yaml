@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pagamentos
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: api-token
+  namespace: pagamentos
+stringData:
+  token: token-api-lab-abcdef
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: api
+  namespace: pagamentos
+  labels:
+    app: api
+spec:
+  containers:
+  - name: main
+    image: busybox:1.37
+    command: ["sleep", "100000"]
+    volumeMounts:
+    - name: segredo
+      mountPath: /run/secrets
+      readOnly: true
+  volumes:
+  - name: segredo
+    secret:
+      secretName: api-token
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: outro
+  namespace: pagamentos
+  labels:
+    app: outro
+spec:
+  containers:
+  - name: main
+    image: busybox:1.37
+    command: ["sleep", "100000"]
+    volumeMounts:
+    - name: segredo
+      mountPath: /run/secrets
+      readOnly: true
+  volumes:
+  - name: segredo
+    secret:
+      secretName: api-token

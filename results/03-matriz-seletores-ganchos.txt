@@ -1,0 +1,16 @@
+# Seletores e ganchos (2026-10-21T09:00:52-03:00)
+## 7 matchBinaries In [/bin/cat] + Sigkill
+   dev cat: exit=0 dado sensivel do lab
+   dev head: exit=0 dado sensivel do lab
+   contadores: NPOST=0 NENFORCE=0 NMONITOR=0
+## 8 matchBinaries NotIn [/bin/head] + Sigkill
+   dev cat: exit=137 
+   dev head: exit=137 
+   contadores: NPOST=4 NENFORCE=4 NMONITOR=0
+## 9 Rede: Sigkill em conexoes TCP com origem 10.0.2.1 (atacante)
+   atacante wget: exit=1 wget: download timed out
+   client wget:   exit=1 wget: download timed out
+   contadores: NPOST=0 NENFORCE=0 NMONITOR=0
+## 10 LSM hook (file_open) + Sigkill
+   NAO CARREGOU (tetragon encerrou)
+lsm ativos: cat: /sys/kernel/security/lsm: No such file or directory

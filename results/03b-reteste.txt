@@ -1,0 +1,14 @@
+# Reteste apos redeploy (2026-10-21T09:02:43-03:00)
+## 7b matchBinaries In [/bin/busybox] (binario real do cat)
+   dev cat: exit=137 
+   contadores: NPOST=2 NENFORCE=2 NMONITOR=0
+## 8b matchBinaries NotIn [/bin/busybox] (nao deve matar o cat)
+   dev cat: exit=0 dado sensivel do lab
+   contadores: NPOST=0 NENFORCE=0 NMONITOR=0
+## 9 Rede: Sigkill em conexoes TCP com origem 10.0.2.1 (atacante)
+   atacante wget: exit=137 
+   client wget:   exit=0 ola do servidor
+   contadores: NPOST=1 NENFORCE=1 NMONITOR=0
+## 10 LSM hook file_open: erro de carga
+level=error msg="Failed to execute tetragon" error="policy handler 'tracing' failed loading policy 'v10-lsm': does you kernel support the bpf LSM? You can enable LSM BPF by modifyingthe GRUB configuration /etc/default/grub with GRUB_CMDLINE_LINUX=\"lsm=bpf\""
+   lsm ativos: cat: /sys/kernel/security/lsm: No such file or directory | cmdline lsm: 

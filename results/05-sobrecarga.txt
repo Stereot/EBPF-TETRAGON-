@@ -1,0 +1,5 @@
+# Sobrecarga: 3000 leituras do segredo por rodada, 5 rodadas (2026-10-21T09:05:16-03:00)
+0 sem agente (baseline)            mediana=  1.35s  min=  1.23s max=  1.50s  agente(CPU/mem)=-
+1 Tetragon observar (Post)         mediana=  1.59s  min=  1.55s max=  1.70s  agente(CPU/mem)=0.00% / 199.1MiB 
+2 Tetragon observar+bloquear       mediana=  1.60s  min=  1.55s max=  1.74s  agente(CPU/mem)=0.07% / 207.6MiB 
+3 Falco (regra de deteccao)        mediana=  1.39s  min=  1.34s max=  1.64s  agente(CPU/mem)=0.28% / 93.74MiB 

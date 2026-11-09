@@ -1,0 +1,17 @@
+# Falco 0.45.1: mesmo caso, mesmos perfis (2026-10-21T09:04:25-03:00)
+arquivo      root       exit=0    dado sensivel do lab
+arquivo      dev        exit=0    dado sensivel do lab
+arquivo      convidado  exit=0    dado sensivel do lab
+arquivo      nginx      exit=0    dado sensivel do lab
+run-secrets  root       exit=0    token-api-lab-abcdef
+run-secrets  dev        exit=0    token-api-lab-abcdef
+environ      dev        exit=1    sh: can't open /proc//environ:
+--- alertas do Falco:
+Warning SEGREDO lido (user=root uid=0 proc=cat file=/srv/segredo-lab.txt container=clab-tetragon-lab-server) container_id=855639a7a10d container_name=clab-tetragon-lab-server container_image_repositor
+Warning SEGREDO lido (user=<NA> uid=1000 proc=cat file=/srv/segredo-lab.txt container=clab-tetragon-lab-server) container_id=855639a7a10d container_name=clab-tetragon-lab-server container_image_reposi
+Warning SEGREDO lido (user=<NA> uid=1001 proc=cat file=/srv/segredo-lab.txt container=clab-tetragon-lab-server) container_id=855639a7a10d container_name=clab-tetragon-lab-server container_image_reposi
+Warning SEGREDO lido (user=<NA> uid=101 proc=cat file=/srv/segredo-lab.txt container=clab-tetragon-lab-server) container_id=855639a7a10d container_name=clab-tetragon-lab-server container_image_reposit
+Warning SEGREDO lido (user=root uid=0 proc=cat file=/run/secrets/api-token container=clab-tetragon-lab-server) container_id=855639a7a10d container_name=clab-tetragon-lab-server container_image_reposit
+Warning SEGREDO lido (user=<NA> uid=1000 proc=cat file=/run/secrets/api-token container=clab-tetragon-lab-server) container_id=855639a7a10d container_name=clab-tetragon-lab-server container_image_repo
+Warning SEGREDO lido (user=<NA> uid=4294967295 proc=<NA> file=/host/proc/1920/environ container=host) container_id=host container_name=host container_image_repository= co
+Warning SEGREDO lido (user=<NA> uid=1000 proc=sh file=/proc/91/environ container=clab-tetragon-lab-server) container_id=855639a7a10d container_name=clab-tetragon-lab-serv

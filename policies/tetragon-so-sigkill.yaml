@@ -1,0 +1,30 @@
+# Tetragon: so Sigkill. ATENCAO: o segredo VAZA (o processo morre depois de imprimir)
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: bloquear-segredo-outro
+  namespace: pagamentos
+spec:
+  podSelector:
+    matchLabels:
+      app: outro
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/run/secrets/"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "4"
+      matchActions:
+      - action: Sigkill

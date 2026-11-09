@@ -1,0 +1,19 @@
+# Matriz de politicas e acoes - segredo em arquivo (2026-10-21T08:58:44-03:00)
+## 1 Post (observar)
+   dev cat: exit=0 dado sensivel do lab
+   contadores: NPOST=4 NENFORCE=0 NMONITOR=0
+## 2 NoPost (suprimir evento)
+   dev cat: exit=0 dado sensivel do lab
+   contadores: NPOST=0 NENFORCE=0 NMONITOR=0
+## 3 Sigkill
+   dev cat: exit=137 
+   contadores: NPOST=2 NENFORCE=2 NMONITOR=0
+## 4 Signal 15 (SIGTERM)
+   dev cat: exit=143 
+   contadores: NPOST=2 NENFORCE=2 NMONITOR=0
+## 5 Override (-1)
+   dev cat: exit=1 cat: read error: Operation not
+   contadores: NPOST=2 NENFORCE=2 NMONITOR=0
+## 6 Sigkill em modo monitor (dry-run)
+   dev cat: exit=0 dado sensivel do lab
+   contadores: NPOST=4 NENFORCE=0 NMONITOR=4

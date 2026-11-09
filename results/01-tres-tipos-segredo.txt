@@ -1,0 +1,19 @@
+# 3 tipos de segredo x perfis (2026-10-21T08:58:11-03:00)
+arquivo                root       exit=0    dado sensivel do lab
+arquivo                dev        exit=137  
+arquivo                convidado  exit=137  
+arquivo                nginx      exit=137  
+variavel (environ)     root       exit=0    SEGREDO_API_KEY=sk-lab-12345
+variavel (environ)     dev        exit=1    Killed
+variavel (environ)     convidado  exit=1    sh: can't open /proc/104/environ: Perm
+variavel (environ)     nginx      exit=1    sh: can't open /proc/104/environ: Perm
+/run/secrets           root       exit=0    token-api-lab-abcdef
+/run/secrets           dev        exit=137  
+/run/secrets           convidado  exit=137  
+/run/secrets           nginx      exit=137  
+controle: hostname     dev        exit=0    server
+controle: environ proprio dev        exit=0    Killed
+ID   NAME                     E           NPOST   NENFORCE   NMONITOR
+2    lab-conexoes-http        itor_only   0       0          0
+3    lab-tres-tipos-bloquear  orce        8       8          0
+4    lab-tres-tipos-observar  itor_only   24      0          0

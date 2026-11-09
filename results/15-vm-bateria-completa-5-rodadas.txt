@@ -1,0 +1,31 @@
+15 - VM com cluster: bateria completa, 5 rodadas por condicao (05/11/2026, horario do guest 02:40-03:35)
+
+Metodo: igual ao 14 (1000 leituras de /etc/hostname no pod "outro", tempo do guest, mediana). VM reiniciada com poweroff+start com KubeArmor e Tetragon desligados.
+Driver: vm/d5-driver.sh (corpo em vm/d5-body.sh). Log bruto: vm/d5-log.txt. Parser: vm/parse.py.
+Tetragon roda em 3 nos, KubeArmor em 2 (CPU e RSS = soma dos agentes).
+
+condicao          rodadas (s)                         mediana  vs base  CPU total / agente max   RSS total
+baseline          41.5* 18.0 18.4 17.6 17.1           18.0     -        -                        -
+Falco sozinho     21.0 22.3 23.3 19.8 19.2            21.0     +17%     12% / 12%                102 MB
+Tetragon s/ pol.  37.5 38.4 39.6 40.6 39.2            39.2     +118%    78% / 28%                326 MB
+Tetragon c/ pol.  41.1 42.0 41.6 40.5 42.9            41.6     +131%    77% / 27%                401 MB
+Tetragon + Falco  41.0 38.0 35.9 40.4 38.7            38.7     +115%    72% + 11% = 83%          488 + 101 = 589 MB
+Tetragon LSM      36.9 34.3 35.8 36.2 89.0*           36.2     +101%    51% / 18%                558 MB
+KubeArmor s/ pol. 44.8 44.3 43.5 41.5 43.4            43.5     +141%    43% / 24%                563 MB
+KubeArmor Block   44.2 44.1 44.2 43.1 45.4            44.2     +145%    43% / 24%                577 MB
+Tetragon + KubeArmor (ambos com politica)
+                  80.8 83.1 92.1 91.5 82.3            83.1     +362%    42% + 29% = 71%          331 + 579 = 910 MB
+* rodada atipica (arranque; travada da VM). A mediana nao e afetada.
+
+Comparacao Tetragon + Falco x KubeArmor Block
+- Tempo: 38,7 s x 44,2 s (Tetragon + Falco ~12% mais rapido); na sessao de 04/11 foi 40,8 x 41,9 s. Conclusao: empate tecnico, com leve vantagem do Tetragon + Falco.
+- CPU dos agentes: 83% x 43% (cerca de 1,9 vez). Em 04/11: 80% x 44% (1,8 vez). Reproduzido.
+- Memoria: 589 MB x 577 MB (parecida).
+- Componentes: 2 x 1.
+
+Achados novos
+- Falco ALERTA mesmo com o Tetragon bloqueando (Override + Sigkill): 2 alertas (pods outro e api) em tetragon-politica+falco; e 2 alertas com Falco sozinho sem bloqueio. Resolve a pendencia de 04/11 (la tinha dado 0, provavelmente por o Falco ainda estar carregando).
+- Gancho LSM (file_open + Override): pod outro -> exit 1 "Operation not permitted"; pod api -> exit 0, le o token; outro le /etc/hostname normalmente. Custo menor que o do kprobe: 36,2 s e 51% de CPU contra 41,6 s e 77%.
+- Tetragon e KubeArmor juntos, cada um com sua politica: custo muito alto (83,1 s, +362%); nao recomendado.
+- KubeArmor sem politica ja custa o mesmo que com Block (43,5 x 44,2 s): o custo e do agente, nao da regra. No Tetragon a politica soma ~+13% de tempo sobre o agente sozinho.
+- Falco sozinho: +17% de tempo (04/11: +4%); variacao entre sessoes.

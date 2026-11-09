@@ -1,0 +1,15 @@
+# KubeArmor: bloqueia leitura de /run/secrets, so no pod app=outro
+apiVersion: security.kubearmor.com/v1
+kind: KubeArmorPolicy
+metadata:
+  name: bloquear-segredo-outro
+  namespace: pagamentos
+spec:
+  selector:
+    matchLabels:
+      app: outro
+  file:
+    matchDirectories:
+    - dir: /run/secrets/
+      recursive: true
+  action: Block

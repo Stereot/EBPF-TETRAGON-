@@ -1,0 +1,46 @@
+# VM com cluster: bateria de burla e desempenho (04/11/2026)
+
+## Contexto da rodada
+- A VM estava no estado "saved" (travada em 30/10). Foi feito discardstate, boot limpo e, como o boot parou em "Loading essential drivers", um reset. Depois disso o BPF LSM seguiu ativo (lsm=...,bpf) e o cluster kind de 3 nos voltou sozinho.
+- Foram fechados apps do Windows (navegadores, Discord, Steam, WhatsApp) para liberar memoria (de 1,0 para 4,5 GB livres).
+
+## Bateria de burla (pod "outro", segredo em /run/secrets/token)
+Politicas: Tetragon = TracingPolicyNamespaced com Sigkill + Override; KubeArmor = KubeArmorPolicy com action Block. Cada tecnica foi rodada antes (sem politica) e depois (com politica). Politica ativa provada pelo exit code (Tetragon exit 137 sem token) e pela mensagem "Permission denied" (KubeArmor).
+
+| Tecnica | Sem politica | Tetragon O+S | KubeArmor |
+|---|---|---|---|
+| leitura direta | VAZOU | bloqueado | bloqueado |
+| caminho relativo | VAZOU | bloqueado | bloqueado |
+| symlink | VAZOU | bloqueado | bloqueado |
+| via /proc/self/root | VAZOU | bloqueado | bloqueado |
+| via /proc/1/root | VAZOU | bloqueado | bloqueado |
+| copiar com cp | VAZOU | bloqueado | bloqueado |
+| dd | VAZOU | bloqueado | bloqueado |
+| tail -c | VAZOU | bloqueado | bloqueado |
+| redirecionamento (<) | VAZOU | bloqueado | bloqueado |
+| caminho ..data | VAZOU | bloqueado | bloqueado |
+| diretorio com data (..2*) | VAZOU | bloqueado | bloqueado |
+| controle: outro arquivo | liberado | liberado | liberado |
+
+Tecnicas descartadas por nao serem validas: hardlink (falha mesmo sem protecao, volume somente leitura) e od (a saida em hexa quebra o detector de vazamento). Resultado: 11 de 11 tecnicas validas bloqueadas pelos dois.
+
+## Desempenho (3000 leituras de /etc/hostname por rodada, dentro do pod outro)
+| Condicao | Rodadas (s) | Mediana | Variacao vs linha de base |
+|---|---|---|---|
+| Linha de base 1 (23/10, sem agentes) | 41,9 / 39,5 / 40,3 / 45,1 / 43,8 | 41,9 s | - |
+| Tetragon com politica (23/10, 5 rodadas; uma atipica de 396 s) | 93,0 / 396,1 / 107,1 / 93,9 / 98,7 | 98,7 s | +135% |
+| Linha de base 2 (04/11, sem agentes, apos reinicio da VM) | 46,4 / 41,3 / 47,1 | 46,4 s | - |
+| KubeArmor com politica (04/11, 3 rodadas) | 122,7 / 103,0 / 108,0 | 108,0 s | +133% |
+
+CPU e memoria do agente (tempo de CPU acumulado, ps -o cputimes):
+- Tetragon: no no da carga, 1703 s de CPU em 789 s de relogio (cerca de 216% de um nucleo); os outros dois agentes cerca de 17% cada. RSS: 87, 177 e 183 MB. Carga da VM no fim: 15,5.
+- KubeArmor: 87 s e 69 s de CPU em 334 s de relogio (26% e 21% de um nucleo; total cerca de 47%). RSS: cerca de 290 MB cada. Carga da VM no fim: 7,5.
+
+Leitura (com ressalvas):
+- O custo de tempo foi quase igual nos dois (+135% e +133%), mas a CPU do agente foi muito diferente (216% contra 47%).
+- O Tetragon usou menos memoria (cerca de 180 MB contra cerca de 290 MB).
+- Ressalvas: medicoes em dias diferentes e com linhas de base diferentes (41,9 s e 46,4 s); 5 rodadas contra 3; VM aninhada no Windows; nao foi isolado quanto do custo vem do agente e quanto dos demais componentes do cluster que sobem junto (operadores, relay, controller). A causa do custo nao foi determinada.
+
+## Observacoes operacionais
+- O boot da VM travou duas vezes em "Loading essential drivers" e foi resolvido com reset.
+- Um laco de espera mal escrito (contava o pod tetragon-operator como agente) atrasou a medicao em cerca de 10 minutos.

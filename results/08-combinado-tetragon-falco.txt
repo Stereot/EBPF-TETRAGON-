@@ -1,0 +1,11 @@
+TENTATIVA                      TETRAGON    FALCO (alerta)                
+root le arquivo                permitiu (0) user=root uid=0 proc=cat file=/srv/segredo-lab.txt ct=server
+dev le arquivo                 BLOQUEOU (137) user=<NA> uid=1000 proc=cat file=/srv/segredo-lab.txt ct=server
+convidado le arquivo           BLOQUEOU (137) user=<NA> uid=1001 proc=cat file=/srv/segredo-lab.txt ct=server
+dev le /run/secrets            BLOQUEOU (137) user=<NA> uid=1000 proc=cat file=/run/secrets/api-token ct=server
+dev le environ (uid igual)     BLOQUEOU (137) user=<NA> uid=1000 proc=cat file=/proc/47/environ ct=server
+convidado le environ           Linux negou (1) user=<NA> uid=1001 proc=cat file=/proc/47/environ ct=server
+
+Tetragon: lab-conexoes-http  NPOST=0  NENFORCE=0
+Tetragon: lab-tres-tipos-bloquear  NPOST=9  NENFORCE=9
+Tetragon: lab-tres-tipos-observar  NPOST=64  NENFORCE=0

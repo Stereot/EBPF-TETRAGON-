@@ -1,0 +1,7 @@
+- rule: Leitura de segredo do lab
+  desc: Leitura de arquivos em /run/secrets dentro de conteiner
+  condition: >
+    evt.type in (open, openat, openat2) and evt.is_open_read=true and
+    fd.name startswith /run/secrets/
+  output: "SEGREDO lido (uid=%user.uid proc=%proc.name file=%fd.name container=%container.name)"
+  priority: WARNING

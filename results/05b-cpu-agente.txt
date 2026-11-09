@@ -1,0 +1,3 @@
+# CPU do agente com carga continua (25000 leituras) (2026-10-21T09:07:05-03:00)
+Tetragon observar  CPU do agente durante a carga: 50.59% e 64.47%  (1 core = 100%)
+Falco  CPU do agente durante a carga: 32.48% e 34.89%  (1 core = 100%)

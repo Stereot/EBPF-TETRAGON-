@@ -1,0 +1,40 @@
+14 - VM com cluster: medicao de todos os agentes na mesma sessao (04/11/2026)
+
+Metodo
+- Carga: 1000 leituras de /etc/hostname dentro do pod "outro" (kubectl exec, loop de cat), tempo medido com "time" dentro da VM.
+- 3 rodadas por condicao, mediana. CPU do agente = soma de (cputimes depois - antes) dos processos do agente em todos os nos, dividida pelo tempo total das rodadas (% de um nucleo). Memoria = soma do RSS dos agentes.
+- VM reiniciada antes da medicao (poweroff + start); drivers d2-driver.sh e d4-driver.sh em vm/. Tetragon roda em 3 nos, KubeArmor em 2.
+- Politicas: Tetragon = TracingPolicyNamespaced kprobe security_file_permission (Prefix /run/secrets/, Equal 4), Sigkill + Override argError -1. KubeArmor = KubeArmorPolicy Block em /run/secrets/ (recursive).
+
+Resultados (tempo por rodada em segundos)
+Condicao                       r1       r2       r3       mediana   vs base   CPU total  CPU agente max  RSS total
+baseline (sem agente)          18.661   17.258   17.718   17.7      -         -          -               -
+Falco sozinho                  18.428   17.198   183.143* 18.4      +4%       ~11%**     ~11%            105 MB
+Tetragon sem politica          34.875   34.967   36.399   35.0      +98%      79%        27%             311 MB
+Tetragon com politica          37.036   37.573   38.794   37.6      +112%     78%        27%             369 MB
+Tetragon + Falco               40.812   39.440   41.571   40.8      +131%     69%+11%    25% (Tetragon)  413+106 = 519 MB
+KubeArmor sem politica         117.057* 45.058   45.276   45.1      +155%     32%        18%             575 MB
+KubeArmor com politica (Block) 41.187   41.876   44.258   41.9      +137%     44%        24%             588 MB
+
+* rodada atipica: 117 s = pico de arranque dos agentes KubeArmor; 183 s = travada da VM (a mediana nao e afetada).
+** o percentual de CPU do Falco sozinho calculado pelo driver (2%) usa o tempo com a rodada de 183 s; refeito sem ela e coerente com os 11% medidos junto do Tetragon (14 s em 121,8 s).
+
+Comparacao direta Tetragon + Falco x KubeArmor (Block)
+- Tempo: 40,8 s x 41,9 s (empate, ~3%).
+- CPU dos agentes: 80% x 44% (~1,8 vez). Agente mais pesado: 25% x 24%.
+- Memoria: 519 MB x 588 MB.
+- Componentes: 2 (duas linguagens de politica) x 1.
+
+Gancho LSM do Tetragon (teste funcional)
+- TracingPolicyNamespaced com lsmhooks file_open, Override argError -1, podSelector app=outro; estado: enabled, generic_lsm, enforce.
+- Pod "outro" le o segredo: exit 1, "Operation not permitted". Pod "outro" le /etc/hostname: normal.
+- Leitura do pod "api" no mesmo teste: saida vazia no registro (nao confirmado); repetir.
+
+Falco
+- Checagem de alerta com o Tetragon bloqueando a leitura: 0 alertas (nao confirmado se foi por bloqueio ou outra causa).
+- Teste de alerta com Falco sozinho (d4, ultima etapa) nao terminou: a VM travou ao desligar o agente do KubeArmor.
+
+Observacoes
+- Linha de base desta sessao (17,7 s) e muito menor que as de 23/10 e 30/10 (41,9 s e 46,4 s, N=3000): VM recem-reiniciada. Os numeros antigos (Tetragon 98,7 s, KubeArmor 108,0 s, N=3000) NAO sao comparaveis com estes.
+- Agentes do KubeArmor ficam em Terminating e o processo nao morre com kill -9 (tarefa travada no kernel); a VM chegou a parar de responder ao SSH. Causa nao determinada.
+- O boot da VM parou duas vezes no initramfs; "controlvm reset" nao resolveu, "poweroff + start" resolveu.

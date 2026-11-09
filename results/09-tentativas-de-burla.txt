@@ -1,0 +1,15 @@
+# Tentativas de burlar o bloqueio (politica 'tipos', usuario dev) (2026-10-21T11:40:30-03:00)
+leitura direta (controle)                            exit=137  
+caminho relativo (cd /srv; cat segredo-lab.txt)      exit=137  
+symlink para o segredo                               exit=137  
+hardlink para o segredo                              exit=1    ln: /tmp/hl: Operation not
+caminho via /proc/self/root                          exit=137  
+copiar com cp                                        exit=137  Killed
+ler com dd                                           exit=137  
+ler com tail -c                                      exit=137  
+ler por redirecionamento do shell (< arquivo)        exit=137  
+ler com od (dump hexa)                               exit=0    Killed
+controle: arquivo comum                              exit=0    server
+Tetragon lab-conexoes-http: NPOST=0 NENFORCE=0
+Tetragon lab-tres-tipos-bloquear: NPOST=9 NENFORCE=9
+Tetragon lab-tres-tipos-observar: NPOST=18 NENFORCE=0

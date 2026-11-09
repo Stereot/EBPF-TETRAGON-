@@ -1,0 +1,38 @@
+# VM com cluster: resultados (23/10/2026)
+
+## Ambiente
+- Host: Windows 11, VirtualBox 7.2.10. VM "tetragon-k8s": Ubuntu 24.04.4 LTS, kernel 6.8.0-147-generic, 4 vCPU, 5,9 GB de RAM, 40 GB de disco.
+- Kernel: BTF presente (/sys/kernel/btf/vmlinux), cgroups v2 (cgroup2fs), CONFIG_BPF_LSM=y, CONFIG_BPF_KPROBE_OVERRIDE=y, CONFIG_FUNCTION_ERROR_INJECTION=y.
+- BPF LSM ligado: GRUB com lsm=lockdown,capability,landlock,yama,apparmor,bpf. LSMs ativos apos o reinicio: lockdown,capability,landlock,yama,apparmor,bpf.
+- Docker 29.9.2, kubectl v1.37.1, kind v0.33.0, Helm v3.22.1 (binarios verificados por soma de integridade).
+- Cluster kind "lab": 3 nos (1 control-plane + 2 workers), Kubernetes v1.37.0.
+- Tetragon: chart Helm 1.7.0 (app 1.7.0), DaemonSet nos 3 nos. Para o Override funcionar foi preciso --disable-kprobe-multi (extraArgs do chart).
+- KubeArmor: operador v1.7.6, configuracao padrao do projeto (posture audit). Enforcer detectado: bpf nos 3 nos; runtime containerd. Agentes nos 2 workers.
+
+## Cenario
+Namespace "pagamentos": Secret api-token montado em /run/secrets nos pods "api" (label app=api) e "outro" (label app=outro), ambos busybox. Pod api no lab-worker, outro no lab-worker2. A politica vale so para app=outro.
+
+## Resultado 1: Tetragon por pod (TracingPolicyNamespaced, podSelector app=outro, kprobe security_file_permission, prefixo /run/secrets/)
+| Acao na politica | pod outro | segredo vazou? | pod api |
+|---|---|---|---|
+| (sem politica) | exit 0 | sim (esperado) | le |
+| so Sigkill | exit 137 | SIM, o processo morreu depois de imprimir | le normal |
+| so Override (argError -1) | exit 1 | nao | le normal |
+| Override + Sigkill | exit 137 | nao | le normal |
+Observacao: sem --disable-kprobe-multi, a politica com Override fica em load_error ("can't override 'security_file_permission' function with kprobe_multi").
+Isso confirma o aviso da documentacao do Tetragon: SIGKILL sozinho nem sempre impede a operacao.
+
+## Resultado 2: KubeArmor por pod (KubeArmorPolicy, selector app=outro, file matchDirectories /run/secrets/ recursive, action Block)
+- pod outro: "cat: can't open '/run/secrets/token': Permission denied", exit 1, segredo NAO apareceu.
+- pod api: le normalmente.
+- pod outro lendo outro arquivo (/etc/hostname): normal.
+
+## Observacoes operacionais
+- Gargalo: download das imagens. Baixar kubearmor-init (266 MB) direto na VM levou 3 min 8 s (cerca de 1,4 MB/s); cada no baixa por conta propria.
+- Com agentes e cluster recem-subidos, a carga media da VM chegou a 26 em 4 vCPUs e os 3 nos ficaram NotReady por um tempo (voltaram a Ready). Medicoes de desempenho feitas nesse estado seriam distorcidas.
+
+## Ainda nao feito
+- Medicao de tempo, CPU e memoria (Tetragon contra KubeArmor) na mesma carga, com a VM em repouso.
+- Bateria de burla (symlink, caminho relativo, copia, etc.) nos dois.
+- Teste do gancho LSM do Tetragon (lsmhooks) na VM, agora que o BPF LSM esta ativo.
+- Tetragon + Falco juntos no cluster.

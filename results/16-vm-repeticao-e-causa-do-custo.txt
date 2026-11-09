@@ -1,0 +1,34 @@
+16 - VM com cluster: repeticao da bateria e investigacao da causa do custo (09/11/2026)
+
+PARTE 1 - Repeticao da bateria d5 (5 rodadas, N=1000, VM reiniciada; log vm/d6-log.txt, parser vm/parse6.py)
+condicao          rodadas (s)                    mediana  vs base  CPU total / agente max   RSS total
+baseline          15.9 15.5 15.0 15.2 15.7       15.5     -        -                        -
+Falco sozinho     17.1 15.3 16.3 16.0 16.7       16.3     +5%      11% / 11%                103 MB
+Tetragon s/ pol.  30.7 29.6 29.7 28.8 27.8       29.6     +91%     83% / 29%                339 MB
+Tetragon c/ pol.  26.9 31.3 31.2 32.0 33.6       31.3     +102%    81% / 28%                407 MB
+Tetragon + Falco  47.2 34.8 35.1 36.8 31.9       35.1     +126%    66% + 11% = 77%          493 + 103 MB
+Tetragon LSM      31.3 30.7 30.1 32.4 29.1       30.7     +98%     76% / 27%                623 MB
+KubeArmor s/ pol. 38.9 34.8 36.4 35.3 37.5       36.4     +135%    45% / 26%                560 MB
+KubeArmor Block   40.3 35.4 36.5 37.6 37.0       37.0     +138%    44% / 25%                575 MB
+(Tetragon + KubeArmor juntos: a VM travou de novo; ja havia dado +362% em 05/11.)
+
+Variacao entre as duas execucoes (05/11 x 09/11): linha de base 18,0 x 15,5 s. Relativos:
+Falco +17% / +5%; Tetragon s/ pol. +118% / +91%; c/ pol. +131% / +102%; Tetragon + Falco +115% / +126%;
+LSM +101% / +98%; KubeArmor s/ pol. +141% / +135%; Block +145% / +138%.
+Tetragon + Falco x KubeArmor Block: 38,7 x 44,2 s (05/11) e 35,1 x 37,0 s (09/11): T+Falco 5 a 12% mais rapido;
+CPU 83% x 43% e 77% x 44% (1,7 a 1,9 vez). Conclusao estavel entre execucoes; a variacao dos relativos fica em ~10 a 25 pontos percentuais.
+
+PARTE 2 - Por que o tempo dobra com Tetragon e KubeArmor, mas nao com o Falco (d7, 3 rodadas, medianas em s por 1000 iteracoes; log vm/d7-log.txt)
+carga                       baseline  Falco  Tetragon  KubeArmor
+laco puro (sem exec/open)   1.3       0.9    1.0       1.0
+abrir arquivo, sem exec     0.9       0.9    0.9       1.1
+so exec (/bin/true)         17.0      17.4   34.5      61.5*   (*rodadas 44,4 / 61,5 / 166,1: VM travou; ruido)
+exec + open (cat)           15.3      17.3   35.9      35.0
+CPU dos agentes (exec + open): Falco 12%, Tetragon 80%, KubeArmor 48%.
+
+Achados
+1. O custo e todo de criar processos (execve), nao de abrir arquivos: abrir arquivo sem exec nao muda nada em nenhuma condicao (0,9 a 1,1 s), e so exec ja custa o mesmo que exec + open no Tetragon (34,5 x 35,9 s).
+2. Por exec: baseline ~15 a 17 ms; Falco ~17 ms (sem custo extra); Tetragon ~35 ms (+~18 ms); KubeArmor ~35 ms (+~19 ms em exec+open).
+3. O Falco tambem gasta CPU (10 a 12%) mas nao atrasa o exec; Tetragon e KubeArmor atrasam. Hipotese (NAO provada): os dois rodam trabalho no caminho do execve (rastreio de processos / hooks LSM de bprm) e o Falco so le eventos de forma passiva; falta confirmar com perfil (bpftool prog profile ou perf).
+4. Implicacao: o "dobrar" vem de uma carga que so faz fork/exec (pior caso). Cargas sem muitos processos novos tendem a ter custo desprezivel. Nao foi medido o custo da politica no caminho de open (carga W3 com politica ativa): proximo teste.
+5. Cuidado: o laco puro tem uma rodada atipica (48 s no baseline, 2-3 s nas demais com agente): travadas da VM.
