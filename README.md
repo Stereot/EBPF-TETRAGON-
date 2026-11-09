@@ -25,8 +25,8 @@ Tudo roda em um cluster **kind** (Kubernetes dentro do Docker) numa máquina Lin
 ## Instalação (3 passos)
 
 ```bash
-git clone <URL-DESTE-REPOSITORIO>
-cd tetragon-vs-kubearmor
+git clone https://github.com/Stereot/EBPF-TETRAGON-.git
+cd EBPF-TETRAGON-
 ./instalar.sh
 ```
 
