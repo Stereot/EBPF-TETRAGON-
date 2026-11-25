@@ -1,0 +1,36 @@
+# Tetragon LSM (par 1): bloqueia /run/secrets por pod e por binario (equivalente a ka-arquivo-binario.yaml).
+# Utilitarios comuns (/bin/cat, /bin/sh, /bin/cp, /bin/busybox, curl, wget) recebem EPERM (-1);
+# o binario da aplicacao (/tmp/app-autorizado) continua lendo no mesmo pod.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: par-arquivo-binario
+  namespace: pagamentos
+spec:
+  podSelector:
+    matchLabels:
+      app: outro
+  lsmhooks:
+  - hook: "file_open"
+    args:
+    - index: 0
+      type: "file"
+    selectors:
+    - matchBinaries:
+      - operator: "In"
+        values:
+        - "/bin/cat"
+        - "/bin/sh"
+        - "/bin/cp"
+        - "/bin/busybox"
+        - "/usr/bin/curl"
+        - "/usr/bin/wget"
+      matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/run/secrets/"
+        - "/var/run/secrets/"
+      matchActions:
+      - action: Override
+        argError: -1

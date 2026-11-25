@@ -1,0 +1,31 @@
+# Tetragon LSM (par 3): bloqueia criacao de sockets TCP (AF_INET=2 / AF_INET6=10, SOCK_STREAM=1) no pod app=outro.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: par-rede
+  namespace: pagamentos
+spec:
+  podSelector:
+    matchLabels:
+      app: outro
+  lsmhooks:
+  - hook: "socket_create"
+    args:
+    - index: 0
+      type: "int"
+    - index: 1
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "2"
+        - "10"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "1"
+      matchActions:
+      - action: Override
+        argError: -1

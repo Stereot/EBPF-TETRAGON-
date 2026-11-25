@@ -10,7 +10,9 @@ Tudo roda em um cluster **kind** (Kubernetes dentro do Docker) numa máquina Lin
 |---|---|---|
 | `ka` | KubeArmor com política **Block**: o pod `outro` não lê o segredo, o pod `api` lê, e 3 tentativas de burla (symlink, cópia, `/proc`) falham | ~10 s |
 | `tetragon` | Tetragon: só **Sigkill** deixa o segredo **vazar**; **Override + Sigkill** e o **gancho LSM** bloqueiam | ~1 min |
-| `custo` | De onde vem o custo dos agentes: criar processo (dobra o tempo) x abrir arquivo (não muda). Com Tetragon e KubeArmor ligados ao mesmo tempo fica ainda mais lento que nas tabelas abaixo | ~2 min |
+| `pareadas` | **Tetragon LSM x KubeArmor sob as mesmas políticas**: arquivo + processo + rede juntos (`ka-completa` x `tet-completa`) e regra por binário no mesmo pod | ~1 min |
+| `custo` | Custo sem e com política ativa (`open` permitido, `open` bloqueado e `exec`), carga **HTTP** (`req/s`, `p50/p95/p99`) e CPU/RSS isolados no nó da carga | ~2 min |
+| `bpftool` | Prova no kernel (`bpftool prog show`): quantas vezes cada programa eBPF roda e quanto tempo gasta no `open` vs no `execve` | ~30 s |
 
 ## Requisitos
 
@@ -44,10 +46,13 @@ Leva de 10 a 25 minutos, quase todo o tempo baixando imagens. No fim aparece **"
 ## Testar
 
 ```bash
-./testar.sh            # todas as demonstrações, em sequência
+./testar.sh            # demonstrações principais, em sequência
 ./testar.sh ka         # só o KubeArmor
 ./testar.sh tetragon   # só o Tetragon
-./testar.sh custo      # só o teste de custo
+./testar.sh pareadas   # KubeArmor x Tetragon LSM com as mesmas políticas (arquivo, processo e rede)
+./testar.sh custo      # custo no cluster atual (open x exec, política ativa, HTTP p50/p95/p99 e CPU no nó)
+./testar.sh isolado    # recria o cluster e mede Sem agente, Só Tetragon e Só KubeArmor separadamente
+./testar.sh bpftool    # estatísticas dos programas eBPF no kernel (pede sudo)
 ```
 
 ### Saída esperada da demonstração `ka`
@@ -163,12 +168,13 @@ Conclusões (detalhes em [`results/`](results/)):
 
 ```
 instalar.sh            instala tudo (requisitos, BPF LSM, Docker, kind, Helm, cluster, agentes, pods)
-testar.sh              roda as demonstrações (ka, tetragon, custo)
+testar.sh              roda as demonstrações (ka, tetragon, pareadas, custo, isolado, bpftool)
+bateria-isolada.sh     mede Sem agente, Só Tetragon e Só KubeArmor recriando o cluster entre eles
 limpar.sh              apaga o cluster
 install/               cluster kind, configuração do KubeArmor, pods de teste
-policies/              políticas do Tetragon e do KubeArmor usadas nas demos
+policies/              políticas base, guia explicativo (README.md) e pares equivalentes (pareadas/)
 falco/                 regra do Falco para detectar leitura do segredo
-demo/                  scripts das demonstrações
+demo/                  scripts das demonstrações e medições
 results/               resultados completos (testes no WSL e na VM, com métodos e rodadas)
 ```
 

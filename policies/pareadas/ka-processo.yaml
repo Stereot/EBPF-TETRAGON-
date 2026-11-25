@@ -1,0 +1,17 @@
+# KubeArmor (par 2): bloqueia execucao de ferramentas nao autorizadas no pod app=outro.
+apiVersion: security.kubearmor.com/v1
+kind: KubeArmorPolicy
+metadata:
+  name: par-processo
+  namespace: pagamentos
+spec:
+  selector:
+    matchLabels:
+      app: outro
+  process:
+    matchPaths:
+    - path: /tmp/bin-proibido
+    - path: /usr/bin/wget
+    - path: /usr/bin/curl
+    - path: /usr/bin/nc
+  action: Block
