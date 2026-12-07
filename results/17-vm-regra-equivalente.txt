@@ -1,0 +1,73 @@
+17 - VM: Tetragon e KubeArmor com a MESMA regra, medidos no caminho em que a regra e avaliada
+Data: 25/11/2026. VM tetragon-k8s (Ubuntu 24.04, kernel 6.8, 4 CPUs, 6 GB, VirtualBox aninhado), kind 3 nos.
+Origem: feedback "medir o Tetragon com as mesmas politicas do KubeArmor".
+Log bruto: results/17-log-bruto.txt. Script da bateria: results/17-script-medicao.sh.
+Politicas: policies/kubearmor-block.yaml e policies/tetragon-lsm.yaml (a nao equivalente: policies/tetragon-override-sigkill.yaml).
+
+== A regra, nas duas ferramentas ==
+KubeArmor  : KubeArmorPolicy, selector app=outro, file.matchDirectories /run/secrets/ (recursive), action Block.
+Tetragon   : TracingPolicyNamespaced, podSelector app=outro, lsmhooks file_open, Prefix /run/secrets/, Override -1.
+Mesma coisa nas duas: mesmo pod, mesmo caminho, nega a abertura sem matar o processo.
+Comparacao extra (NAO equivalente): Tetragon kprobe security_file_permission + Override + Sigkill (mata o processo).
+
+== Metodo ==
+Estado limpo: os dois agentes desligados + poweroff/start; depois, na mesma sessao:
+sem agentes -> Tetragon sem politica -> Tetragon LSM -> Tetragon kprobe -> (Tetragon desligado, KubeArmor ligado)
+-> KubeArmor sem politica -> KubeArmor Block. Tempo do relogio da VM (time), via kubectl exec.
+Cargas "open" (sem criar processo): 100000 iteracoes de "read x < arquivo" no shell do pod, 5 rodadas.
+Cargas "exec": 1000 iteracoes de "cat arquivo", 3 rodadas.
+  L0 laco vazio (referencia)                       pod outro
+  LA open do segredo, pod FORA da regra            pod api
+  LB open de /etc/hostname, pod na regra           pod outro
+  LC open do segredo, pod e caminho NA regra       pod outro
+  LD cat /etc/hostname (exec, caminho fora)        pod outro
+  LE cat do segredo (exec, caminho NA regra)       pod outro
+"falhas" = iteracoes em que o conteudo nao foi lido. CPU = soma do cputime dos agentes / tempo de relogio.
+
+== Verificacao de cada politica (antes de medir) ==
+Tetragon LSM    : outro exit=1 "Operation not permitted"; api leu o token; outro le /etc/hostname.
+Tetragon kprobe : outro exit=137 (morto); api leu o token; outro le /etc/hostname.
+KubeArmor Block : outro exit=1 "Permission denied"; api leu o token; outro le /etc/hostname.
+Negacoes nas cargas: LC 100000 de 100000 (LSM e Block); LE 1000 de 1000 (LSM, kprobe e Block). Sem politica: 0 falhas.
+
+== Resultados: mediana (minimo - maximo), em segundos ==
+Carga  | Sem agentes        | Tetragon s/ pol.   | Tetragon LSM        | Tetragon kprobe     | KubeArmor s/ pol.   | KubeArmor Block
+L0     |  1,43 (1,21-1,59)  |  1,26 (0,33-1,33)  |  1,57 (1,51-1,85)   |  1,59 (1,35-3,02)   |  2,02 (1,74-2,22)   |  2,01 (1,63-3,89)
+LA     |  7,04 (5,76-8,13)  |  7,05 (6,34-8,70)  |  9,01 (6,84-9,34)   | 13,10 (9,84-14,17)  | 11,63 (8,03-14,62)  | 10,79 (7,91-13,76)
+LB     |  5,80 (3,58-6,92)  |  4,16 (4,06-9,86)  |  6,55 (5,68-6,88)   |  9,64 (7,61-10,77)  |  6,44 (5,99-12,02)  |  7,50 (7,29-8,19)
+LC     |  8,51 (5,01-9,08)  |  6,82 (6,36-8,40)  |  9,39 (6,45-10,88)* |  pulada**           | 11,70 (8,98-13,47)  |  8,88 (6,22-10,72)*
+LD     | 19,30 (18,5-19,6)  | 37,05 (34,3-39,7)  | 40,96 (40,9-87,6)   | 39,54 (37,1-41,8)   | 49,40 (48,1-49,6)   | 50,70 (45,6-51,0)
+LE     | 18,23 (17,9-18,4)  | 38,02 (36,6-66,2)  | 46,98 (43,7-48,5)*  | 43,77 (43,3-43,9)*  | 46,59 (43,8-60,7)   | 51,77 (49,4-54,5)*
+*  todas as aberturas negadas.   ** o kprobe com Sigkill mataria o shell que faz a medicao.
+
+CPU dos agentes (% de 1 CPU, soma dos agentes):
+Carga  | Tetragon s/ pol. | Tetragon LSM | Tetragon kprobe | KubeArmor s/ pol. | KubeArmor Block
+LA     |  8               |  7           |  8              | 10                |  8
+LB     |  8               | 10           |  9              | 11                |  8
+LC     |  8               | 94           |  -              |  9                | 19
+LD     | 80               | 57           | 78              | 43                | 43
+LE     | 65               | 85           | 78              | 44                | 48
+
+== O que os numeros sustentam ==
+1. Mesma regra, mesma carga de ataque (LE, 1000 cat do segredo, todos negados):
+   Tetragon LSM 47,0 s (+158% sobre 18,2 s) x KubeArmor Block 51,8 s (+184%). Tetragon ~9% mais rapido;
+   as faixas nao se sobrepoem (43,7-48,5 x 49,4-54,5), mas sao so 3 rodadas. CPU: 85% x 48% (Tetragon ~1,8x).
+2. Mesma regra, carga fora do caminho protegido (LD, 1000 cat /etc/hostname):
+   Tetragon LSM 41,0 s (+112%) x KubeArmor Block 50,7 s (+163%). Tetragon ~19% mais rapido (uma rodada do LSM deu 87,6 s).
+3. A regra em si custa pouco no caminho de abrir arquivo. Com a regra ativa e caminho fora dela (LB):
+   LSM 6,55 s e Block 7,50 s contra 5,80 s sem agentes, com faixas que se sobrepoem (ruido alto: 3,6 a 6,9 s na linha de base).
+   Nao ha evidencia de custo grande; a diferenca, se existe, e de dezenas de microssegundos por abertura.
+4. Negar em volume custa CPU do agente, e muito mais no Tetragon: em LC (100000 negacoes em ~9 s)
+   o Tetragon usou 94% de uma CPU; o KubeArmor, 19%. O tempo da carga foi parecido (9,39 x 8,88 s).
+   Ressalva: o KubeArmor esta com alertThrottling ligado (maxAlertPerSec 10); o Tetragon nao tinha limite de eventos configurado.
+5. Indicio (nao prova): o kprobe em security_file_permission foi o mais caro no caminho de leitura,
+   ate em pod fora da regra (LA 13,1 s x 7,0 s; LB 9,6 s x 5,8 s; faixas sem sobreposicao com a linha de base).
+   O gancho LSM file_open ficou mais perto da linha de base (9,0 e 6,6 s). O KubeArmor sem politica tambem
+   ficou acima em LA (11,6 s). Pode haver efeito de ordem/estado da VM (carga do sistema subiu ao longo da bateria).
+6. Continua valendo: o grosso do custo e criar processo (LD/LE dobram ou mais com qualquer um dos dois agentes).
+
+== Limites ==
+- VM aninhada; uma unica sessao; 5 rodadas (open) e 3 (exec). Ruido alto nas cargas open.
+- As condicoes foram medidas em sequencia, nao intercaladas; a carga do sistema (load1) foi de 3,6 a 24 ao longo da bateria.
+- Linha de base do dia: 19,3 s para 1000 cat (18,0 s em 05/11 e 15,5 s em 09/11).
+- Uma primeira tentativa foi descartada (contador de falhas errado e 20000 iteracoes, sinal fraco); log em /home/lab/d8-tentativa1.log na VM.

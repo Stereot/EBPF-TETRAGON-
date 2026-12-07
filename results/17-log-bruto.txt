@@ -1,0 +1,221 @@
+STEP|12:35:05|d8 inicio: aguardando o cluster
+AGENTES_VIVOS|kubearmor=0 tetragon=0 falco=0
+STEP|12:35:45|1 baseline (sem agentes)
+CHK|baseline|outro exit=0 saida=token-api-lab-abcdef
+CHK|baseline|api exit=0 saida=token-api-lab-abcdef
+CHK|baseline|outro_hostname=outro
+RES|baseline|L0|rodada1|1.211|falhas=0
+RES|baseline|L0|rodada2|1.595|falhas=0
+RES|baseline|L0|rodada3|1.316|falhas=0
+RES|baseline|L0|rodada4|1.429|falhas=0
+RES|baseline|L0|rodada5|1.529|falhas=0
+RES|baseline|LA|rodada1|7.045|falhas=0
+RES|baseline|LA|rodada2|6.320|falhas=0
+RES|baseline|LA|rodada3|7.813|falhas=0
+RES|baseline|LA|rodada4|5.761|falhas=0
+RES|baseline|LA|rodada5|8.128|falhas=0
+RES|baseline|LB|rodada1|4.021|falhas=0
+RES|baseline|LB|rodada2|3.578|falhas=0
+RES|baseline|LB|rodada3|6.925|falhas=0
+RES|baseline|LB|rodada4|6.428|falhas=0
+RES|baseline|LB|rodada5|5.804|falhas=0
+RES|baseline|LC|rodada1|5.070|falhas=0
+RES|baseline|LC|rodada2|8.688|falhas=0
+RES|baseline|LC|rodada3|8.514|falhas=0
+RES|baseline|LC|rodada4|5.008|falhas=0
+RES|baseline|LC|rodada5|9.080|falhas=0
+RES|baseline|LD|rodada1|19.618|falhas=0
+RES|baseline|LD|rodada2|19.301|falhas=0
+RES|baseline|LD|rodada3|18.474|falhas=0
+RES|baseline|LE|rodada1|17.866|falhas=0
+RES|baseline|LE|rodada2|18.376|falhas=0
+RES|baseline|LE|rodada3|18.229|falhas=0
+CARGA|baseline|load1_fim=3.59
+STEP|12:41:16|2 Tetragon sem politica
+RES|Tetragon-sem-politica|L0|rodada1|1.304|falhas=0
+RES|Tetragon-sem-politica|L0|rodada2|0.928|falhas=0
+RES|Tetragon-sem-politica|L0|rodada3|0.326|falhas=0
+RES|Tetragon-sem-politica|L0|rodada4|1.332|falhas=0
+RES|Tetragon-sem-politica|L0|rodada5|1.264|falhas=0
+CPU|Tetragon-sem-politica|L0|tetragon|cpu_total_s=0|relogio_s=5.2|cpu_pct_total=0
+RES|Tetragon-sem-politica|LA|rodada1|7.048|falhas=0
+RES|Tetragon-sem-politica|LA|rodada2|6.344|falhas=0
+RES|Tetragon-sem-politica|LA|rodada3|8.696|falhas=0
+RES|Tetragon-sem-politica|LA|rodada4|7.058|falhas=0
+RES|Tetragon-sem-politica|LA|rodada5|6.396|falhas=0
+CPU|Tetragon-sem-politica|LA|tetragon|cpu_total_s=3|relogio_s=35.5|cpu_pct_total=8
+RES|Tetragon-sem-politica|LB|rodada1|4.156|falhas=0
+RES|Tetragon-sem-politica|LB|rodada2|4.061|falhas=0
+RES|Tetragon-sem-politica|LB|rodada3|4.073|falhas=0
+RES|Tetragon-sem-politica|LB|rodada4|4.168|falhas=0
+RES|Tetragon-sem-politica|LB|rodada5|9.863|falhas=0
+CPU|Tetragon-sem-politica|LB|tetragon|cpu_total_s=2|relogio_s=26.3|cpu_pct_total=8
+RES|Tetragon-sem-politica|LC|rodada1|6.357|falhas=0
+RES|Tetragon-sem-politica|LC|rodada2|7.077|falhas=0
+RES|Tetragon-sem-politica|LC|rodada3|6.642|falhas=0
+RES|Tetragon-sem-politica|LC|rodada4|8.400|falhas=0
+RES|Tetragon-sem-politica|LC|rodada5|6.820|falhas=0
+CPU|Tetragon-sem-politica|LC|tetragon|cpu_total_s=3|relogio_s=35.3|cpu_pct_total=8
+RES|Tetragon-sem-politica|LD|rodada1|34.309|falhas=0
+RES|Tetragon-sem-politica|LD|rodada2|37.047|falhas=0
+RES|Tetragon-sem-politica|LD|rodada3|39.663|falhas=0
+CPU|Tetragon-sem-politica|LD|tetragon|cpu_total_s=89|relogio_s=111.0|cpu_pct_total=80
+RES|Tetragon-sem-politica|LE|rodada1|38.023|falhas=0
+RES|Tetragon-sem-politica|LE|rodada2|36.626|falhas=0
+RES|Tetragon-sem-politica|LE|rodada3|66.170|falhas=0
+CPU|Tetragon-sem-politica|LE|tetragon|cpu_total_s=92|relogio_s=140.8|cpu_pct_total=65
+CARGA|Tetragon-sem-politica|load1_fim=12.09
+STEP|12:49:31|3 Tetragon LSM file_open + Override (equivalente ao Block)
+politica ativa apos ~5s (exit=1)
+CHK|Tetragon-LSM|outro exit=1 saida=cat: can't open '/run/secrets/token': Operation not permitted
+CHK|Tetragon-LSM|api exit=0 saida=token-api-lab-abcdef
+CHK|Tetragon-LSM|outro_hostname=outro
+RES|Tetragon-LSM|L0|rodada1|1.566|falhas=0
+RES|Tetragon-LSM|L0|rodada2|1.508|falhas=0
+RES|Tetragon-LSM|L0|rodada3|1.849|falhas=0
+RES|Tetragon-LSM|L0|rodada4|1.526|falhas=0
+RES|Tetragon-LSM|L0|rodada5|1.589|falhas=0
+CPU|Tetragon-LSM|L0|tetragon|cpu_total_s=2|relogio_s=8.0|cpu_pct_total=25
+RES|Tetragon-LSM|LA|rodada1|8.715|falhas=0
+RES|Tetragon-LSM|LA|rodada2|6.839|falhas=0
+RES|Tetragon-LSM|LA|rodada3|9.344|falhas=0
+RES|Tetragon-LSM|LA|rodada4|9.073|falhas=0
+RES|Tetragon-LSM|LA|rodada5|9.010|falhas=0
+CPU|Tetragon-LSM|LA|tetragon|cpu_total_s=3|relogio_s=43.0|cpu_pct_total=7
+RES|Tetragon-LSM|LB|rodada1|6.876|falhas=0
+RES|Tetragon-LSM|LB|rodada2|5.678|falhas=0
+RES|Tetragon-LSM|LB|rodada3|5.862|falhas=0
+RES|Tetragon-LSM|LB|rodada4|6.546|falhas=0
+RES|Tetragon-LSM|LB|rodada5|6.579|falhas=0
+CPU|Tetragon-LSM|LB|tetragon|cpu_total_s=3|relogio_s=31.5|cpu_pct_total=10
+RES|Tetragon-LSM|LC|rodada1|10.884|falhas=100000
+RES|Tetragon-LSM|LC|rodada2|9.672|falhas=100000
+RES|Tetragon-LSM|LC|rodada3|6.449|falhas=100000
+RES|Tetragon-LSM|LC|rodada4|8.146|falhas=100000
+RES|Tetragon-LSM|LC|rodada5|9.393|falhas=100000
+CPU|Tetragon-LSM|LC|tetragon|cpu_total_s=42|relogio_s=44.5|cpu_pct_total=94
+RES|Tetragon-LSM|LD|rodada1|40.961|falhas=0
+RES|Tetragon-LSM|LD|rodada2|87.598|falhas=0
+RES|Tetragon-LSM|LD|rodada3|40.915|falhas=0
+CPU|Tetragon-LSM|LD|tetragon|cpu_total_s=96|relogio_s=169.5|cpu_pct_total=57
+RES|Tetragon-LSM|LE|rodada1|48.535|falhas=1000
+RES|Tetragon-LSM|LE|rodada2|46.981|falhas=1000
+RES|Tetragon-LSM|LE|rodada3|43.701|falhas=1000
+CPU|Tetragon-LSM|LE|tetragon|cpu_total_s=118|relogio_s=139.2|cpu_pct_total=85
+CARGA|Tetragon-LSM|load1_fim=24.12
+STEP|13:00:30|4 Tetragon kprobe Override+Sigkill (LC pulada: mataria o shell da medicao)
+politica ativa apos ~10s (exit=137)
+CHK|Tetragon-kprobe|outro exit=137 saida=command terminated with exit code 137
+CHK|Tetragon-kprobe|api exit=0 saida=token-api-lab-abcdef
+CHK|Tetragon-kprobe|outro_hostname=outro
+RES|Tetragon-kprobe|L0|rodada1|1.549|falhas=0
+RES|Tetragon-kprobe|L0|rodada2|3.022|falhas=0
+RES|Tetragon-kprobe|L0|rodada3|2.041|falhas=0
+RES|Tetragon-kprobe|L0|rodada4|1.590|falhas=0
+RES|Tetragon-kprobe|L0|rodada5|1.348|falhas=0
+CPU|Tetragon-kprobe|L0|tetragon|cpu_total_s=2|relogio_s=9.6|cpu_pct_total=21
+RES|Tetragon-kprobe|LA|rodada1|13.252|falhas=0
+RES|Tetragon-kprobe|LA|rodada2|12.153|falhas=0
+RES|Tetragon-kprobe|LA|rodada3|13.103|falhas=0
+RES|Tetragon-kprobe|LA|rodada4|9.839|falhas=0
+RES|Tetragon-kprobe|LA|rodada5|14.170|falhas=0
+CPU|Tetragon-kprobe|LA|tetragon|cpu_total_s=5|relogio_s=62.5|cpu_pct_total=8
+RES|Tetragon-kprobe|LB|rodada1|9.637|falhas=0
+RES|Tetragon-kprobe|LB|rodada2|7.608|falhas=0
+RES|Tetragon-kprobe|LB|rodada3|9.166|falhas=0
+RES|Tetragon-kprobe|LB|rodada4|10.765|falhas=0
+RES|Tetragon-kprobe|LB|rodada5|9.874|falhas=0
+CPU|Tetragon-kprobe|LB|tetragon|cpu_total_s=4|relogio_s=47.0|cpu_pct_total=9
+RES|Tetragon-kprobe|LC|pulada
+RES|Tetragon-kprobe|LD|rodada1|39.539|falhas=0
+RES|Tetragon-kprobe|LD|rodada2|37.100|falhas=0
+RES|Tetragon-kprobe|LD|rodada3|41.791|falhas=0
+CPU|Tetragon-kprobe|LD|tetragon|cpu_total_s=92|relogio_s=118.4|cpu_pct_total=78
+RES|Tetragon-kprobe|LE|rodada1|43.770|falhas=1000
+RES|Tetragon-kprobe|LE|rodada2|43.853|falhas=1000
+RES|Tetragon-kprobe|LE|rodada3|43.282|falhas=1000
+CPU|Tetragon-kprobe|LE|tetragon|cpu_total_s=102|relogio_s=130.9|cpu_pct_total=78
+CARGA|Tetragon-kprobe|load1_fim=18.73
+STEP|13:10:03|5 troca: Tetragon desligado, KubeArmor ligado, sem politica
+KubeArmor agentes prontos: 2
+AGENTES_VIVOS|kubearmor=2 tetragon=0
+RES|KubeArmor-sem-politica|L0|rodada1|2.221|falhas=0
+RES|KubeArmor-sem-politica|L0|rodada2|2.054|falhas=0
+RES|KubeArmor-sem-politica|L0|rodada3|2.017|falhas=0
+RES|KubeArmor-sem-politica|L0|rodada4|1.890|falhas=0
+RES|KubeArmor-sem-politica|L0|rodada5|1.742|falhas=0
+CPU|KubeArmor-sem-politica|L0|kubearmor|cpu_total_s=2|relogio_s=9.9|cpu_pct_total=20
+RES|KubeArmor-sem-politica|LA|rodada1|10.918|falhas=0
+RES|KubeArmor-sem-politica|LA|rodada2|11.633|falhas=0
+RES|KubeArmor-sem-politica|LA|rodada3|13.735|falhas=0
+RES|KubeArmor-sem-politica|LA|rodada4|14.623|falhas=0
+RES|KubeArmor-sem-politica|LA|rodada5|8.029|falhas=0
+CPU|KubeArmor-sem-politica|LA|kubearmor|cpu_total_s=6|relogio_s=58.9|cpu_pct_total=10
+RES|KubeArmor-sem-politica|LB|rodada1|12.020|falhas=0
+RES|KubeArmor-sem-politica|LB|rodada2|5.994|falhas=0
+RES|KubeArmor-sem-politica|LB|rodada3|6.912|falhas=0
+RES|KubeArmor-sem-politica|LB|rodada4|6.436|falhas=0
+RES|KubeArmor-sem-politica|LB|rodada5|6.270|falhas=0
+CPU|KubeArmor-sem-politica|LB|kubearmor|cpu_total_s=4|relogio_s=37.6|cpu_pct_total=11
+RES|KubeArmor-sem-politica|LC|rodada1|8.981|falhas=0
+RES|KubeArmor-sem-politica|LC|rodada2|13.470|falhas=0
+RES|KubeArmor-sem-politica|LC|rodada3|11.701|falhas=0
+RES|KubeArmor-sem-politica|LC|rodada4|12.620|falhas=0
+RES|KubeArmor-sem-politica|LC|rodada5|10.613|falhas=0
+CPU|KubeArmor-sem-politica|LC|kubearmor|cpu_total_s=5|relogio_s=57.4|cpu_pct_total=9
+RES|KubeArmor-sem-politica|LD|rodada1|49.610|falhas=0
+RES|KubeArmor-sem-politica|LD|rodada2|49.397|falhas=0
+RES|KubeArmor-sem-politica|LD|rodada3|48.144|falhas=0
+CPU|KubeArmor-sem-politica|LD|kubearmor|cpu_total_s=64|relogio_s=147.2|cpu_pct_total=43
+RES|KubeArmor-sem-politica|LE|rodada1|60.657|falhas=0
+RES|KubeArmor-sem-politica|LE|rodada2|43.763|falhas=0
+RES|KubeArmor-sem-politica|LE|rodada3|46.589|falhas=0
+CPU|KubeArmor-sem-politica|LE|kubearmor|cpu_total_s=67|relogio_s=151.0|cpu_pct_total=44
+CARGA|KubeArmor-sem-politica|load1_fim=9.44
+STEP|13:27:38|6 KubeArmor Block
+politica ativa apos ~5s (exit=1)
+CHK|KubeArmor-Block|outro exit=1 saida=cat: can't open '/run/secrets/token': Permission denied
+CHK|KubeArmor-Block|api exit=0 saida=token-api-lab-abcdef
+CHK|KubeArmor-Block|outro_hostname=outro
+RES|KubeArmor-Block|L0|rodada1|2.521|falhas=0
+RES|KubeArmor-Block|L0|rodada2|3.887|falhas=0
+RES|KubeArmor-Block|L0|rodada3|1.952|falhas=0
+RES|KubeArmor-Block|L0|rodada4|1.627|falhas=0
+RES|KubeArmor-Block|L0|rodada5|2.014|falhas=0
+CPU|KubeArmor-Block|L0|kubearmor|cpu_total_s=2|relogio_s=12.0|cpu_pct_total=17
+RES|KubeArmor-Block|LA|rodada1|7.911|falhas=0
+RES|KubeArmor-Block|LA|rodada2|10.850|falhas=0
+RES|KubeArmor-Block|LA|rodada3|13.759|falhas=0
+RES|KubeArmor-Block|LA|rodada4|8.579|falhas=0
+RES|KubeArmor-Block|LA|rodada5|10.788|falhas=0
+CPU|KubeArmor-Block|LA|kubearmor|cpu_total_s=4|relogio_s=51.9|cpu_pct_total=8
+RES|KubeArmor-Block|LB|rodada1|8.019|falhas=0
+RES|KubeArmor-Block|LB|rodada2|7.291|falhas=0
+RES|KubeArmor-Block|LB|rodada3|8.192|falhas=0
+RES|KubeArmor-Block|LB|rodada4|7.375|falhas=0
+RES|KubeArmor-Block|LB|rodada5|7.500|falhas=0
+CPU|KubeArmor-Block|LB|kubearmor|cpu_total_s=3|relogio_s=38.4|cpu_pct_total=8
+RES|KubeArmor-Block|LC|rodada1|6.221|falhas=100000
+RES|KubeArmor-Block|LC|rodada2|8.885|falhas=100000
+RES|KubeArmor-Block|LC|rodada3|10.716|falhas=100000
+RES|KubeArmor-Block|LC|rodada4|9.243|falhas=100000
+RES|KubeArmor-Block|LC|rodada5|7.664|falhas=100000
+CPU|KubeArmor-Block|LC|kubearmor|cpu_total_s=8|relogio_s=42.7|cpu_pct_total=19
+RES|KubeArmor-Block|LD|rodada1|45.570|falhas=0
+RES|KubeArmor-Block|LD|rodada2|50.704|falhas=0
+RES|KubeArmor-Block|LD|rodada3|50.990|falhas=0
+CPU|KubeArmor-Block|LD|kubearmor|cpu_total_s=64|relogio_s=147.3|cpu_pct_total=43
+RES|KubeArmor-Block|LE|rodada1|51.770|falhas=1000
+RES|KubeArmor-Block|LE|rodada2|54.503|falhas=1000
+RES|KubeArmor-Block|LE|rodada3|49.379|falhas=1000
+CPU|KubeArmor-Block|LE|kubearmor|cpu_total_s=75|relogio_s=155.7|cpu_pct_total=48
+CARGA|KubeArmor-Block|load1_fim=16.00
+STEP|13:38:56|FIM
+---
+CPU|KubeArmor-Block|LE|kubearmor|cpu_total_s=75|relogio_s=155.7|cpu_pct_total=48
+CARGA|KubeArmor-Block|load1_fim=16.00
+STEP|13:38:56|FIM
+13:39:20
+12.63
+
+PARADA: padrao encontrado

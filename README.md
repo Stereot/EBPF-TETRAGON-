@@ -140,6 +140,39 @@ Conclusões (detalhes em [`results/`](results/)):
 - O custo está no agente, não na regra: o KubeArmor sem política custa o mesmo que com Block.
 - Os números mudam entre execuções (a linha de base foi 18,0 s e 15,5 s); trate-os como ordem de grandeza.
 
+### A mesma regra nas duas ferramentas (25/11)
+
+Para comparar de igual para igual, medimos as duas com a **mesma regra**: negar a abertura de `/run/secrets/` só no pod `outro`, **sem matar o processo**.
+
+| | KubeArmor | Tetragon |
+|---|---|---|
+| Arquivo | [`policies/kubearmor-block.yaml`](policies/kubearmor-block.yaml) | [`policies/tetragon-lsm.yaml`](policies/tetragon-lsm.yaml) |
+| Pod alvo | `selector: app=outro` | `podSelector: app=outro` |
+| Caminho | `matchDirectories: /run/secrets/` (recursivo) | `file_open` com `Prefix /run/secrets/` |
+| Ação | `Block` | `Override` (erro -1) |
+| O que o pod vê | `Permission denied`, exit 1 | `Operation not permitted`, exit 1 |
+
+A política `tetragon-override-sigkill.yaml` **não** é equivalente: ela mata o processo (exit 137).
+
+Mediana de 3 rodadas (cargas com `cat`) e de 5 rodadas (aberturas sem criar processo), na mesma sessão da VM:
+
+| Carga no pod `outro` | Sem agentes | Tetragon LSM | KubeArmor Block |
+|---|---|---|---|
+| 1000 `cat` do segredo (todos negados) | 18,2 s | 47,0 s (+158%) | 51,8 s (+184%) |
+| 1000 `cat /etc/hostname` (fora da regra) | 19,3 s | 41,0 s (+112%) | 50,7 s (+163%) |
+| 100 000 aberturas de `/etc/hostname`, sem criar processo | 5,8 s | 6,6 s | 7,5 s |
+| 100 000 aberturas do segredo, sem criar processo (todas negadas) | 8,5 s | 9,4 s | 8,9 s |
+| CPU do agente nos 1000 `cat` do segredo | - | 85% | 48% |
+| CPU do agente nos 1000 `cat /etc/hostname` | - | 57% | 43% |
+| CPU do agente nas 100 000 negações | - | 94% | 19% |
+
+- **Com a mesma regra, o Tetragon foi de 9% a 19% mais rápido** que o KubeArmor nas cargas que criam processo, gastando de **1,3 a 1,8 vez mais CPU**.
+- **A regra em si custa pouco:** nas aberturas sem criar processo, as três condições ficam próximas e as faixas se sobrepõem (ruído alto).
+- **Negar em volume pesa na CPU do Tetragon** (94% contra 19%). Ressalva: o KubeArmor estava com limite de alertas ligado (10 por segundo) e o Tetragon sem limite de eventos, então essa linha não compara de igual para igual.
+- Limites: VM aninhada, uma única sessão, condições medidas em sequência (a carga da VM subiu ao longo da bateria).
+
+Método, verificações, faixas (mínimo e máximo) e a comparação com o kprobe estão em [`results/17-vm-regra-equivalente.txt`](results/17-vm-regra-equivalente.txt); o log bruto e o script da bateria estão ao lado.
+
 ## Problemas comuns
 
 | Sintoma | O que fazer |
