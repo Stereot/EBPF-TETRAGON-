@@ -1,4 +1,5 @@
-# Tetragon LSM (par 2): bloqueia execucao dos mesmos binarios via gancho bprm_check_security.
+# Tetragon LSM (par 2): bloqueia a execucao dos mesmos binarios via gancho bprm_check_security.
+# No busybox wget e nc ficam em /bin. Bloqueio por CAMINHO: "busybox wget" (caminho /bin/busybox) passa.
 apiVersion: cilium.io/v1alpha1
 kind: TracingPolicyNamespaced
 metadata:
@@ -18,10 +19,10 @@ spec:
       - index: 0
         operator: "Equal"
         values:
-        - "/tmp/bin-proibido"
-        - "/usr/bin/wget"
+        - "/tmp/proibido/true"
+        - "/bin/wget"
         - "/usr/bin/curl"
-        - "/usr/bin/nc"
+        - "/bin/nc"
       matchActions:
       - action: Override
         argError: -1

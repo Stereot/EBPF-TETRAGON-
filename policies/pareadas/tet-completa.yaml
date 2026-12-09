@@ -31,10 +31,10 @@ spec:
       - index: 0
         operator: "Equal"
         values:
-        - "/tmp/bin-proibido"
-        - "/usr/bin/wget"
+        - "/tmp/proibido/true"
+        - "/bin/wget"
         - "/usr/bin/curl"
-        - "/usr/bin/nc"
+        - "/bin/nc"
       matchActions:
       - action: Override
         argError: -1

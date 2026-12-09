@@ -1,6 +1,7 @@
-# KubeArmor (par 1): bloqueia /run/secrets por pod e por binario.
-# Utilitarios comuns (/bin/cat, /bin/sh, /bin/cp, /bin/busybox, curl, wget) sao bloqueados;
-# o binario da aplicacao (/tmp/app-autorizado) continua lendo no mesmo pod.
+# KubeArmor (par 1): so o binario da aplicacao (/tmp/app/cat) le /run/secrets no pod app=outro.
+# Lista de PERMITIDOS: Block no diretorio inteiro + Allow so para o binario da aplicacao.
+# Qualquer outro programa (cat, head, grep, sh, copias do busybox) e negado.
+# Limite: a identidade e o CAMINHO; quem conseguir trocar o arquivo /tmp/app/cat le o segredo (ver results/18).
 apiVersion: security.kubearmor.com/v1
 kind: KubeArmorPolicy
 metadata:
@@ -14,20 +15,18 @@ spec:
     matchDirectories:
     - dir: /run/secrets/
       recursive: true
+      action: Block
+    - dir: /var/run/secrets/
+      recursive: true
+      action: Block
+    - dir: /run/secrets/
+      recursive: true
       fromSource:
-      - path: /bin/cat
-      - path: /bin/sh
-      - path: /bin/cp
-      - path: /bin/busybox
-      - path: /usr/bin/curl
-      - path: /usr/bin/wget
+      - path: /tmp/app/cat
+      action: Allow
     - dir: /var/run/secrets/
       recursive: true
       fromSource:
-      - path: /bin/cat
-      - path: /bin/sh
-      - path: /bin/cp
-      - path: /bin/busybox
-      - path: /usr/bin/curl
-      - path: /usr/bin/wget
+      - path: /tmp/app/cat
+      action: Allow
   action: Block

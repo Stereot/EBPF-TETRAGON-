@@ -112,8 +112,8 @@ Para diminuir a simplicidade de testar só `cat /run/secrets/token` e medir os d
 
 | Superfície | KubeArmor | Tetragon (BPF LSM) | O que faz no pod `outro` |
 |---|---|---|---|
-| **1. Arquivo + binário** | `ka-arquivo-binario.yaml` | `tet-arquivo-binario.yaml` | Bloqueia `/run/secrets/` e `/var/run/secrets/` para utilitários (`/bin/cat`, `/bin/sh`, `curl`, `wget`), mas deixa o binário da aplicação (`/tmp/app/cat`) ler no mesmo pod |
-| **2. Processo (`exec`)** | `ka-processo.yaml` | `tet-processo.yaml` | Impede executar `/tmp/bin-proibido`, `/usr/bin/wget`, `/usr/bin/curl` e `/usr/bin/nc` |
+| **1. Arquivo + binário** | `ka-arquivo-binario.yaml` | `tet-arquivo-binario.yaml` | Lista de **permitidos**: só o binário da aplicação (`/tmp/app/cat`) lê `/run/secrets/` e `/var/run/secrets/`; qualquer outro programa do pod (`cat`, `head`, `grep`, `sh`...) é negado |
+| **2. Processo (`exec`)** | `ka-processo.yaml` | `tet-processo.yaml` | Impede executar `/tmp/proibido/true`, `/bin/wget`, `/bin/nc` e `/usr/bin/curl` (no busybox, `wget` e `nc` ficam em `/bin`) |
 | **3. Rede (TCP)** | `ka-rede.yaml` | `tet-rede.yaml` | Bloqueia abertura de sockets TCP (impede exfiltração ou conexão lateral) |
 | **4. Completa (1+2+3)** | `ka-completa.yaml` | `tet-completa.yaml` | Reúne **arquivo + processo + rede** num único manifesto para teste integrado e benchmark justo |
 
@@ -127,7 +127,10 @@ Para testar todos os pares automaticamente:
 
 ## 4. Duas diferenças técnicas importantes na prática
 
-1. **Hardlinks x symlinks no BusyBox (`/bin/cat` e `/bin/busybox`):**
-   Na imagem `busybox:1.37`, `/bin/cat`, `/bin/sh` e `/bin/busybox` são **hardlinks** para o mesmo inode (406 links), e não symlinks. Como cada hardlink tem sua própria entrada de diretório (`dentry`), o kernel registra `/bin/cat` quando alguém chama `cat`, e `/bin/sh` quando usa redirecionamento do shell (`read < arquivo`). Por isso, em `ka-arquivo-binario.yaml` e `tet-arquivo-binario.yaml` listamos explicitamente `/bin/cat`, `/bin/sh`, `/bin/cp` e `/bin/busybox`, enquanto o binário da aplicação é copiado para `/tmp/app/cat`.
-2. **Exceção por binário (`NotIn` vs `fromSource`):**
-   No Tetragon é possível escrever diretamente `matchBinaries` com `operator: "NotIn"` para dizer *"bloqueie `/run/secrets/` para todos, exceto `/tmp/app-autorizado`"*. Já o KubeArmor não tem um operador `notFromSource` em modo `Block`: para fazer uma lista branca pura sem listar os binários bloqueados, ele exige mudar a postura padrão de arquivos do pod inteiro para bloqueio (`defaultFilePosture: block` + `action: Allow`), o que obriga a liberar também bibliotecas e arquivos do sistema. Nos pares `ka-arquivo-binario.yaml` e `tet-arquivo-binario.yaml` usamos a mesma lista explícita de binários bloqueados para manter equivalência exata entre os dois.
+1. **Lista de bloqueados não protege o segredo; use lista de permitidos.**
+   A primeira versão dos pares listava os binários bloqueados (`/bin/cat`, `/bin/sh`, `/bin/cp`, `/bin/busybox`, `curl`, `wget`). No teste, `head` e `grep` (outros nomes do mesmo busybox, cada um com o seu caminho, como `/bin/head`) leram o segredo nas duas ferramentas. Por isso os pares agora liberam só o binário da aplicação:
+   - Tetragon: `matchBinaries` com `operator: "NotIn"` e `/tmp/app/cat`.
+   - KubeArmor: `Block` no diretório inteiro mais uma regra `Allow` com `fromSource: /tmp/app/cat` (as duas regras na mesma política; não precisa mudar a postura padrão do pod).
+   Nas duas ferramentas a identidade do programa é o **caminho**: quem conseguir trocar o conteúdo de `/tmp/app/cat` lê o segredo (ver `results/18-vm-fingerprint.txt`).
+2. **Bloqueio de processo também é por caminho.**
+   No busybox, `wget` é o arquivo `/bin/wget`, mas `busybox wget` executa `/bin/busybox` e passa pela regra de processo nas duas ferramentas. A demonstração usa justamente `busybox wget` no teste de rede, para que só a regra de rede possa barrá-lo. O binário proibido de teste é uma cópia do busybox chamada `/tmp/proibido/true` (o nome escolhe o applet; com outro nome, como `bin-proibido`, ele falha mesmo sem política e o teste não prova nada).

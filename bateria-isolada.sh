@@ -98,7 +98,8 @@ AGENTE=ka ./demo/demo-custo.sh "$N" "$N_HTTP" | tee "$ARQ_KA"
 
 # ------------------------------------------------------------------------------
 passo "RESUMO COMPARATIVO (ISOLADO: 1 AGENTE POR VEZ)"
-python3 - "$ARQ_BASE" "$ARQ_TET" "$ARQ_KA" "$N" "$N_HTTP" | tee "$ARQ_RES" <<'PY'
+# o heredoc precisa ficar no python3 (antes do pipe); no tee ele gravaria o programa em vez da tabela
+python3 - "$ARQ_BASE" "$ARQ_TET" "$ARQ_KA" "$N" "$N_HTTP" <<'PY' | tee "$ARQ_RES"
 import re, sys
 
 arq_base, arq_tet, arq_ka, n_iter, n_http = sys.argv[1:6]

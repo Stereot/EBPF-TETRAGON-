@@ -1,4 +1,5 @@
-# KubeArmor (par 2): bloqueia execucao de ferramentas nao autorizadas no pod app=outro.
+# KubeArmor (par 2): bloqueia a execucao de ferramentas nao autorizadas no pod app=outro.
+# No busybox wget e nc ficam em /bin. Bloqueio por CAMINHO: "busybox wget" (caminho /bin/busybox) passa.
 apiVersion: security.kubearmor.com/v1
 kind: KubeArmorPolicy
 metadata:
@@ -10,8 +11,8 @@ spec:
       app: outro
   process:
     matchPaths:
-    - path: /tmp/bin-proibido
-    - path: /usr/bin/wget
+    - path: /tmp/proibido/true
+    - path: /bin/wget
     - path: /usr/bin/curl
-    - path: /usr/bin/nc
+    - path: /bin/nc
   action: Block
