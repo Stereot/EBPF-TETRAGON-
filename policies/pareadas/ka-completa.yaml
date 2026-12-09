@@ -1,0 +1,25 @@
+apiVersion: security.kubearmor.com/v1
+kind: KubeArmorPolicy
+metadata:
+  name: par-completa
+  namespace: pagamentos
+spec:
+  selector:
+    matchLabels:
+      app: outro
+  file:
+    matchDirectories:
+    - dir: /run/secrets/
+      recursive: true
+    - dir: /var/run/secrets/
+      recursive: true
+  process:
+    matchPaths:
+    - path: /tmp/proibido/true
+    - path: /bin/wget
+    - path: /usr/bin/curl
+    - path: /bin/nc
+  network:
+    matchProtocols:
+    - protocol: tcp
+  action: Block

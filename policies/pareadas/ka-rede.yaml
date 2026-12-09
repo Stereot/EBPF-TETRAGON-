@@ -1,0 +1,14 @@
+# KubeArmor (par 3): bloqueia uso de sockets TCP no pod app=outro.
+apiVersion: security.kubearmor.com/v1
+kind: KubeArmorPolicy
+metadata:
+  name: par-rede
+  namespace: pagamentos
+spec:
+  selector:
+    matchLabels:
+      app: outro
+  network:
+    matchProtocols:
+    - protocol: tcp
+  action: Block

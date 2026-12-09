@@ -1,0 +1,60 @@
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: par-completa
+  namespace: pagamentos
+spec:
+  podSelector:
+    matchLabels:
+      app: outro
+  lsmhooks:
+  - hook: "file_open"
+    args:
+    - index: 0
+      type: "file"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/run/secrets/"
+        - "/var/run/secrets/"
+      matchActions:
+      - action: Override
+        argError: -1
+  - hook: "bprm_check_security"
+    args:
+    - index: 0
+      type: "linux_binprm"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "/tmp/proibido/true"
+        - "/bin/wget"
+        - "/usr/bin/curl"
+        - "/bin/nc"
+      matchActions:
+      - action: Override
+        argError: -1
+  - hook: "socket_create"
+    args:
+    - index: 0
+      type: "int"
+    - index: 1
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "2"
+        - "10"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "1"
+      matchActions:
+      - action: Override
+        argError: -1
