@@ -159,7 +159,7 @@ Para comparar de igual para igual, medimos as duas com a **mesma regra**: negar 
 
 A política `tetragon-override-sigkill.yaml` **não** é equivalente: ela mata o processo (exit 137).
 
-Mediana de 3 rodadas (cargas com `cat`) e de 5 rodadas (aberturas sem criar processo), na mesma sessão da VM:
+**Primeira medição (resultado 17).** Cada agente sozinho, condições medidas em sequência. Mediana de 3 rodadas (cargas com `cat`) e de 5 rodadas (aberturas sem criar processo):
 
 | Carga no pod `outro` | Sem agentes | Tetragon LSM | KubeArmor Block |
 |---|---|---|---|
@@ -171,12 +171,63 @@ Mediana de 3 rodadas (cargas com `cat`) e de 5 rodadas (aberturas sem criar proc
 | CPU do agente nos 1000 `cat /etc/hostname` | - | 57% | 43% |
 | CPU do agente nas 100 000 negações | - | 94% | 19% |
 
-- **Com a mesma regra, o Tetragon foi de 9% a 19% mais rápido** que o KubeArmor nas cargas que criam processo, gastando de **1,3 a 1,8 vez mais CPU**.
-- **A regra em si custa pouco:** nas aberturas sem criar processo, as três condições ficam próximas e as faixas se sobrepõem (ruído alto).
-- **Negar em volume pesa na CPU do Tetragon** (94% contra 19%). Ressalva: o KubeArmor estava com limite de alertas ligado (10 por segundo) e o Tetragon sem limite de eventos, então essa linha não compara de igual para igual.
-- Limites: VM aninhada, uma única sessão, condições medidas em sequência (a carga da VM subiu ao longo da bateria).
+Nessa medição o KubeArmor foi sempre o último, e a carga da VM subiu de 3,6 para 24 ao longo da bateria. Por isso ela foi **refeita com as condições intercaladas** (resultado 19).
 
-Método, verificações, faixas (mínimo e máximo) e a comparação com o kprobe estão em [`results/17-vm-regra-equivalente.txt`](results/17-vm-regra-equivalente.txt); o log bruto e o script da bateria estão ao lado.
+**Medição intercalada (resultado 19).** Os dois agentes ligados o tempo todo; só a regra muda. Cinco condições, cinco ciclos, cada condição uma vez em cada posição da ordem. Mediana de 5 ciclos, em segundos:
+
+| Carga no pod `outro` | Sem política | Tetragon LSM | Tetragon LSM + `NoPost` | KubeArmor Block |
+|---|---|---|---|---|
+| 1000 `cat` do segredo (todos negados) | 83,3 | 118,9 | 85,9 | 87,2 |
+| 1000 `cat /etc/hostname` (fora da regra) | 85,9 | 95,6 | 82,2 | 84,0 |
+| CPU do agente nas 100 000 negações (fração de 1 CPU) | - | 47% | 10% | 19% |
+
+- **A afirmação do resultado 17 de que o Tetragon seria de 9% a 19% mais rápido não se repetiu.** Com as condições intercaladas, a política LSM do Tetragon, como está no repositório, foi **mais lenta** que o Block do KubeArmor **nos 5 ciclos**: cerca de 36% nas 1000 negações e 11% nos `cat` fora da regra.
+- **A causa é o evento de cada negação.** Com `action: NoPost` (bloqueia sem registrar), o Tetragon **empata** com o KubeArmor e a CPU cai para o nível de não ter política. O KubeArmor limita os alertas a 10 por segundo; o Tetragon não limita e, nesse volume, perde a maior parte dos eventos no caminho.
+- **Escolha prática:** Tetragon com evento registra quem tentou, mas custa caro. Com `NoPost` custa o mesmo que o KubeArmor, mas não registra nada. O KubeArmor bloqueia e registra, com limite de alertas.
+- Os tempos absolutos são altos porque os dois agentes estavam ligados. A comparação de cada agente sozinho está em "Medição isolada" abaixo.
+- Limites: VM aninhada, uma sessão, variação alta em alguns pontos (Tetragon LSM nas negações: de 108 a 165 s).
+
+Detalhes: [`results/17-vm-regra-equivalente.txt`](results/17-vm-regra-equivalente.txt) e [`results/19-vm-regra-equivalente-intercalada.txt`](results/19-vm-regra-equivalente-intercalada.txt), com logs brutos e scripts ao lado.
+
+### Medição isolada: uma ferramenta ligada por vez
+
+Medição do `bateria-isolada.sh` (`./testar.sh isolado`), rodada na VM em 09/12/2026. Uma rodada de 500 iterações em cada situação:
+
+| No pod `outro` | Sem agente | Só Tetragon | Só KubeArmor |
+|---|---|---|---|
+| 500 processos (`/bin/true`) | 8,3 s | 16,1 s | 18,5 s |
+| 500 `cat /etc/hostname`, sem política | 8,6 s | 17,1 s | 15,9 s |
+| 500 `cat /etc/hostname`, com política ativa | - | 16,1 s | 14,9 s |
+| Memória do agente no nó | - | 83 MB | 280 MB |
+| HTTP, requisições por segundo | 209 | 93 | 59 |
+
+- Com qualquer um dos dois agentes, criar processo custa **cerca do dobro**; entre Tetragon e KubeArmor a diferença troca de lado de uma linha para outra, então é **empate**.
+- As políticas pareadas bloquearam tudo como esperado com cada ferramenta sozinha.
+- O HTTP mostrou diferença grande, mas foi uma rodada só e precisa de repetição.
+- Na nossa VM o cluster **não** foi apagado entre as fases (derrubar o agente do KubeArmor com a VM ligada já a travou); cada ferramenta foi desligada sem apagar o cluster. Detalhes e incidente: [`results/isolado-resumo.txt`](results/isolado-resumo.txt).
+
+## Identidade do programa: caminho x hash (resultado 18)
+
+Pergunta: dentro do pod, só o programa certo pode ler o segredo? As duas ferramentas reconhecem o programa pelo **caminho** do arquivo, não pelo conteúdo.
+
+- Lista de permitidos por programa funciona nas duas ([`policies/pareadas/`](policies/pareadas/)), mas quem troca o conteúdo do programa permitido, mantendo o caminho, lê o segredo nas duas.
+- O Tetragon calcula o **hash** (sha256) do programa e o coloca no evento, mas **não bloqueia por hash**: serve para detectar, não para impedir.
+- Uma política do Tetragon que "congela" a pasta do programa (8 ganchos LSM, [`fingerprint/tetragon-congelar-app.yaml`](fingerprint/tetragon-congelar-app.yaml)) barrou as 16 tentativas de troca feitas.
+
+Detalhes, ataques tentados e custo do hash: [`results/18-vm-fingerprint.txt`](results/18-vm-fingerprint.txt).
+
+## Papéis: usuários diferentes no mesmo pod (resultado 20)
+
+O Tetragon consegue dar regras diferentes para usuários Linux diferentes **no mesmo pod**, combinando caminho e uid na mesma regra ([`policies/papeis/tetragon-papeis.yaml`](policies/papeis/tetragon-papeis.yaml)):
+
+| Usuário | Segredo | Configuração |
+|---|---|---|
+| admin (uid 2001) | lê | lê |
+| dev (uid 2002) | negado | lê |
+| convidado (uid 2003) | negado | negado |
+| root | negado | lê |
+
+O KubeArmor 1.7.6 **não tem regra por usuário**: separa por pod e por programa, mas não por uid. Limite: quem é root no contêiner pode trocar de usuário; o pod precisa rodar sem root. Detalhes: [`results/20-vm-papeis-por-usuario.txt`](results/20-vm-papeis-por-usuario.txt).
 
 ## Problemas comuns
 

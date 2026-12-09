@@ -1,0 +1,21 @@
+# KubeArmor: so /app/leitor le /run/secrets no pod app (Block geral + Allow fromSource; identidade por CAMINHO).
+apiVersion: security.kubearmor.com/v1
+kind: KubeArmorPolicy
+metadata:
+  name: so-o-app-le-o-segredo
+  namespace: fp
+spec:
+  selector:
+    matchLabels:
+      app: app
+  file:
+    matchDirectories:
+    - dir: /run/secrets/
+      recursive: true
+      action: Block
+    - dir: /run/secrets/
+      recursive: true
+      fromSource:
+      - path: /app/leitor
+      action: Allow
+  action: Block

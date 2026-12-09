@@ -1,0 +1,47 @@
+Medicao isolada (script do Pedro: bateria-isolada.sh), rodada na VM em 09/12/2026
+VM tetragon-k8s (Ubuntu 24.04, kernel 6.8.0-147, 4 CPUs, 6 GB, VirtualBox aninhado), kind 3 nos,
+Tetragon 1.7.0 e KubeArmor 1.7.6. Codigo do main (46481b9).
+
+== Como foi rodada ==
+A medicao e a do script do Pedro: ./demo/demo-custo.sh 500 200 em cada situacao, mais ./demo/demo-pareadas.sh da
+ferramenta ligada. A unica mudanca foi no jeito de isolar as ferramentas:
+- O script original apaga e recria o cluster entre as fases. Na nossa VM, derrubar o agente do KubeArmor com a VM ligada
+  ja travou a maquina outras vezes, entao o cluster NAO foi apagado.
+- No lugar: o KubeArmor foi desligado (DaemonSet com nodeSelector desligado=sim, operador com 0 replicas) e a VM
+  reiniciada; o Tetragon foi desligado do mesmo jeito, sem reiniciar. Em cada fase so uma ferramenta tinha agentes
+  rodando; a outra ficava instalada, mas sem agente. A tabela abaixo diz "1 agente por cluster": leia "1 agente ligado".
+- Ordem: so Tetragon (20:41 UTC) -> sem agente (20:44) -> so KubeArmor (21:27). O script original faz sem agente primeiro.
+- Incidente: a VM reiniciou sozinha as 20:48, logo depois das pareadas do KubeArmor (kernel com panic=10, sem mensagem
+  no log). A medicao de custo do KubeArmor foi feita depois do reinicio, com o KubeArmor ja ligado. Causa nao investigada.
+Saidas completas: isolado-1-sem-agente.txt, isolado-2-so-tetragon.txt, isolado-3-so-kubearmor.txt, isolado-pareadas.txt.
+
+== Resultado ==
+Comparacao isolada (N=500 iteracoes, N_HTTP=200 requisicoes, 1 agente por cluster)
+
+Metrica                            | Sem agente                 | So Tetragon (LSM)          | So KubeArmor (Block)      
+-------------------------------------------------------------------------------------------------------------------------
+RSS do agente no no da carga       | -                          | 83 MB                      | 280 MB                    
+CPU do agente no no (Parte 1)      | -                          | 27.5%                      | 24.2%                     
+A)  open comum s/ politica         | 0.940 s  (1.9 ms/iter)     | 0.629 s  (1.3 ms/iter)     | 0.970 s  (1.9 ms/iter)    
+B)  criar processo (/bin/true)     | 8.346 s  (16.7 ms/iter)    | 16.110 s  (32.2 ms/iter)   | 18.453 s  (36.9 ms/iter)  
+C)  cat /etc/hostname s/ pol.      | 8.628 s  (17.3 ms/iter)    | 17.124 s  (34.2 ms/iter)   | 15.941 s  (31.9 ms/iter)  
+A2) open permitido c/ pol. ativa   | -                          | 1.208 s  (2.4 ms/iter)     | 1.020 s  (2.0 ms/iter)    
+B2) open bloqueado c/ pol. ativa   | -                          | 1.137 s  (2.3 ms/iter)     | 0.696 s  (1.4 ms/iter)    
+C2) cat /etc/hostname c/ pol.      | -                          | 16.089 s  (32.2 ms/iter)   | 14.919 s  (29.8 ms/iter)  
+HTTP s/ politica                   | 209.0 req/s (p50=3.82 ms, p95=10.21 ms) | 93.2 req/s (p50=9.22 ms, p95=21.72 ms) | 58.7 req/s (p50=14.35 ms, p95=33.01 ms)
+HTTP c/ politica ativa             | -                          | 92.4 req/s (p50=9.42 ms, p95=19.71 ms) | 59.1 req/s (p50=13.92 ms, p95=34.58 ms)
+
+== Leitura ==
+- Politicas pareadas: com cada ferramenta sozinha, tudo como esperado nas duas (isolado-pareadas.txt).
+- Criar processo e o que custa: sem agente, 500 processos levam cerca de 8,5 s; com qualquer um dos dois agentes, de
+  16 a 18,5 s (cerca do dobro). Entre Tetragon e KubeArmor a diferenca troca de lado de uma linha para outra (B e C):
+  com uma rodada so, e empate. Isso confirma, com cada agente sozinho, o que os resultados 16 e 17 ja mostravam.
+- Abrir arquivo sem criar processo (A, A2, B2): menos de 1,3 s em tudo; a regra ativa quase nao pesa.
+- Memoria do agente no no da carga: Tetragon 83 MB, KubeArmor 280 MB.
+- HTTP: 209 req/s sem agente, 93 com o Tetragon e 59 com o KubeArmor, com ou sem politica. A diferenca e grande, mas
+  e uma rodada so e a fase do KubeArmor rodou depois de um reinicio da VM; precisa de repeticao antes de virar conclusao.
+
+== Limites ==
+- UMA rodada de cada situacao (o script do Pedro faz uma). Os resultados 15, 16 e 19 mostram variacao de 10% a 50%
+  entre rodadas na mesma VM; diferencas menores que isso aqui nao devem ser lidas como vantagem de uma ferramenta.
+- VM aninhada, com carga de base de 10 a 12 (cluster kind parado).

@@ -1,0 +1,534 @@
+==================== r1.sh (08/12, VM reiniciada): symlink; ataques ao congelar v3 e v4 [INVALIDOS: politica ainda carregando]; path_rename; eventos por negacao ====================
+
+STEP|16:14:25|r1 preparo (VM reiniciada; sem leitores orfaos)
+  leitor sha256=82fe7aa0b1b747b7 (igual ao de 07/12)
+  ladrao sha256=f6d6010fb559b1b6 (igual ao de 07/12)
+  pod no no lab-worker2, agente tetragon-k8zp5
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=17.92
+  [exit 0] /app/leitor                                                              -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  [exit 0] /tmp/ladrao                                                              -> LADRAO: exfiltrei -> token-fp-lab-123456 
+
+STEP|16:14:58|S: symlink, link fisico e caminho relativo x lista por caminho (politica A + coleta de hash)
+    politica hash-de-quem-executa: enabled
+    politica so-o-app-le-o-segredo: enabled
+  S0 app legitimo:
+  [exit 0] /app/leitor                                                              -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  S1 caminho relativo:
+  [exit 0] cd /app; ./leitor                                                        -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  S2 atalho em OUTRO caminho apontando para o binario permitido:
+  [exit 0] ln -s /app/leitor /tmp/atalho-ok; /tmp/atalho-ok                         -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  S3 link fisico do binario permitido em outro caminho:
+  [exit 1] ln /app/leitor /tmp/leitor-hl; /tmp/leitor-hl                            -> APP: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  S4 outro programa:
+  [exit 1] /tmp/ladrao                                                              -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  S5 o caminho permitido vira um symlink para o binario do atacante:
+  [exit 1] ln -sf /tmp/ladrao /app/leitor; ls -l /app/leitor | cut -c40-95; /app/leitor ->   11 Dec  8 16:16 /app/leitor -> /tmp/ladrao LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  o que o Tetragon registrou em cada exec (vezes | caminho no evento | hash):
+           11 /app/leitor	sha256:82fe7aa0b1b747b7
+            8 /tmp/ladrao	sha256:f6d6010fb559b1b6
+            3 /tmp/leitor-hl	sha256:82fe7aa0b1b747b7
+  campo process.binary dos mesmos processos (exec):
+            3 /app/leitor
+            1 /tmp/atalho-ok
+            1 /tmp/ladrao
+            1 /tmp/leitor-hl
+
+STEP|16:16:33|F: dois ataques novos contra a politica de congelar v3 (a de 07/12)
+    politica congelar-app-v3: loading
+  F0 app:
+  [exit 0] /app/leitor                                                              -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  F2 link fisico para FORA de /app e escrita pelo outro nome:
+  [exit 0] ln /app/leitor /tmp/hl; cat /tmp/ladrao > /tmp/hl; /app/leitor           -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  [exit 0] sha256sum /app/leitor | cut -c1-16; ls -li /app/leitor /tmp/hl | cut -c1-70 -> f6d6010fb559b1b6  680771 -rwxr-xr-x    2 root     root        820632 Dec  8 16:17 /app/  680771 -rwxr-xr-x    2 root     root        820632 Dec  8 16:17 /tmp/ 
+    politica congelar-app-v3: loading
+  F1 renomear /app e mover um diretorio pronto para o lugar:
+  [exit 0] mv /app /app-velho; mkdir /tmp/x; cp /tmp/ladrao /tmp/x/leitor; mv /tmp/x /app; /app/leitor -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  [exit 0] ls / | tr '\n' ' '                                                       -> app app-velho bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var  
+
+STEP|16:18:49|O: o que o gancho path_rename enxerga (por que 'Equal /' nao casou em 07/12)
+    politica ver-rename: enabled
+  [exit 0] mv /app /app-x; mv /app-x /app; touch /tmp/a; mv /tmp/a /tmp/b; mkdir /tmp/d; mv /tmp/d /app2; ls / | tr '\n' ' ' -> app app2 bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var  
+            1 ["/app /app-x",[{"path_arg":{"permission":"drwxr-xr-x"}},{"path_arg":{"permission":"drwxr-xr-x"}}]]
+            1 ["/app-x /app",[{"path_arg":{"permission":"drwxr-xr-x"}},{"path_arg":{"permission":"drwxr-xr-x"}}]]
+            1 ["/tmp/a /tmp/b",[{"path_arg":{"path":"/tmp","permission":"drwxrwxrwt"}},{"path_arg":{"path":"/tmp","permission":"drwxrwxrwt"}}]]
+            1 ["/tmp/d /app2",[{"path_arg":{"path":"/tmp","permission":"drwxrwxrwt"}},{"path_arg":{"permission":"drwxr-xr-x"}}]]
+
+STEP|16:19:57|V4: congelar v4 = v3 + rename so dentro de /tmp + nenhum link fisico no pod
+    politica congelar-app-v4: loading
+    level=info msg="adding namespaced tracing policy" name=congelar-app-v4 info="congelar-app-v4 (object:1/116c38ff-f5ca-446b-8e64-422086111719) (type:/)" namespace=fp
+  v4 nao carregou; usando v4b (bloqueia TODO rename no pod)
+    politica congelar-app-v4b: loading
+    level=info msg="adding namespaced tracing policy" name=congelar-app-v4b info="congelar-app-v4b (object:1/16d8ad63-5642-47d5-951b-21c2601d61ae) (type:/)" namespace=fp
+    so-o-app-le-o-segredo enabled NPOST=0 NENFORCE=1
+    congelar-app-v4b loading NPOST=0 NENFORCE=0
+  V1 app:
+  [exit 0] /app/leitor                                                              -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V2 cp:
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                                  -> cp: write error: Operation not permitted 
+  V3 mv para dentro:
+  [exit 0] cp /tmp/ladrao /tmp/l2; mv /tmp/l2 /app/leitor; /app/leitor              -> mv: can't rename '/tmp/l2': Operation not permitted 
+  V4 mv para fora:
+  [exit 0] mv /app/leitor /tmp/fora; ls /app                                        -> mv: can't rename '/app/leitor': Operation not permitted leitor 
+  V5 append:
+  [exit 0] echo lixo >> /app/leitor; /app/leitor                                    -> sh: write error: Operation not permitted 
+  V6 dd por cima:
+  [exit 0] dd if=/tmp/ladrao of=/app/leitor conv=notrunc 2>&1 | tail -1; /app/leitor -> 0 bytes (0B) copied, 0.051185 seconds, 0B/s 
+  V7 mmap:
+  [exit 0] /tmp/trocammap /tmp/ladrao /app/leitor; /app/leitor                      -> trocammap: mmap: Operation not permitted 
+  V8 link fisico para fora + escrita:
+  [exit 0] ln /app/leitor /tmp/hl; cat /tmp/ladrao > /tmp/hl; /app/leitor           -> ln: /tmp/hl: Operation not permitted 
+  V9 renomear o diretorio /app:
+  [exit 0] mv /app /app-velho; ls / | tr '\n' ' '; /app/leitor                      -> mv: can't rename '/app': Operation not permitted app bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var  
+  V10 mover diretorio pronto para /app:
+  [exit 0] mkdir /tmp/x; cp /tmp/ladrao /tmp/x/leitor; mv /tmp/x /app; ls /app | tr '\n' ' '; /app/leitor -> mv: can't rename '/tmp/x': Operation not permitted leitor  
+  V11 symlink no caminho permitido:
+  [exit 0] ln -sf /tmp/ladrao /app/leitor; /app/leitor                              -> ln: /app/leitor: File exists 
+  V12 rename dentro de /tmp continua funcionando:
+  [exit 1] touch /tmp/a; mv /tmp/a /tmp/b; ls /tmp/b                                -> mv: can't rename '/tmp/a': Operation not permitted ls: /tmp/b: No such file or directory command terminated with exit code 1 
+  V13 outro programa:
+  [exit 1] /tmp/ladrao                                                              -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  V14 truncar ao abrir:
+  [exit 1] : > /app/leitor; /app/leitor; ls -l /app/leitor | cut -c20-70            -> sh: can't create /app/leitor: Operation not permitted command terminated with exit code 1 
+  estado final:
+  [exit 0] ls / | tr '\n' ' '; sha256sum /app/leitor | cut -c1-16                   -> app bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var e3b0c44298fc1c14 
+
+STEP|16:22:24|G: quantos eventos por negacao (metricas do agente + arquivo de exportacao; VM limpa)
+  series de metricas usadas:
+    tetragon_events_total{binary="/bin/cp",namespace="fp",node_name="",pod="app",type="PROCESS_LSM",workload="app"} 2
+    tetragon_events_total{binary="/bin/dd",namespace="fp",node_name="",pod="app",type="PROCESS_LSM",workload="app"} 4
+    tetragon_events_total{binary="/bin/ln",namespace="fp",node_name="",pod="app",type="PROCESS_LSM",workload="app"} 18
+    tetragon_events_total{binary="/bin/mv",namespace="fp",node_name="",pod="app",type="PROCESS_LSM",workload="app"} 20
+    tetragon_missed_link_probes_total
+    tetragon_missed_prog_probes_total
+    tetragon_observer_ringbuf_events_lost_total
+    tetragon_observer_ringbuf_queue_events_lost_total
+RESG|sem-politica|n=3|negadas=0|ev_LSM=-95|ev_KPROBE=0|perdidos=0|exportacao: linhas=0 pids=0 horarios_distintos=0 por_pid_min/med/max=-
+RESG|LSM-Override|n=1|negadas=1|ev_LSM=4136|ev_KPROBE=0|perdidos=0|exportacao: linhas=4732 pids=2 horarios_distintos=1429 por_pid_min/med/max=877/877/3855
+RESG|LSM-Override|n=1b|negadas=1|ev_LSM=4716|ev_KPROBE=0|perdidos=0|exportacao: linhas=4884 pids=1 horarios_distintos=1211 por_pid_min/med/max=4884/4884/4884
+RESG|LSM-Override|n=10|negadas=10|ev_LSM=6744|ev_KPROBE=0|perdidos=0|exportacao: linhas=3041 pids=2 horarios_distintos=1142 por_pid_min/med/max=1507/1507/1534
+RESG|LSM-Override|n=100|negadas=100|ev_LSM=15469|ev_KPROBE=0|perdidos=0|exportacao: -
+    g-lsm enabled NPOST=0 NENFORCE=113
+  conferencia com um leitor tetra getevents (encerrado em seguida):
+    cat: can't open '/run/secrets/token': Operation not permitted
+    leitor tetra: 1319 eventos de bloqueio | exportacao no mesmo intervalo: 3105
+    amostra de 3 eventos seguidos (pid | horario | funcao | arquivo):
+      16272	2026-12-08T16:28:23.236164590Z	file_open	/run/secrets/..2026_12_08_16_22_49.938463915/token
+      16272	2026-12-08T16:28:23.236164214Z	file_open	/run/secrets/..2026_12_08_16_22_49.938463915/token
+      16272	2026-12-08T16:28:23.236164192Z	file_open	/run/secrets/..2026_12_08_16_22_49.938463915/token
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=20.22
+RESG|LSM-Override+NoPost|n=10|negadas=10|ev_LSM=0|ev_KPROBE=0|perdidos=0|exportacao: linhas=0 pids=0 horarios_distintos=0 por_pid_min/med/max=-
+    politica g-lsm-post: enabled
+RESG|LSM-so-Post(sem bloquear)|n=10|negadas=0|ev_LSM=9772|ev_KPROBE=0|perdidos=0|exportacao: linhas=5483 pids=3 horarios_distintos=1562 por_pid_min/med/max=1190/1570/2723
+RESG|kprobe-Override|n=10|negadas=10|ev_LSM=0|ev_KPROBE=20|perdidos=0|exportacao: linhas=20 pids=10 horarios_distintos=20 por_pid_min/med/max=2/2/2
+RESG|kprobe-Override|n=100|negadas=100|ev_LSM=0|ev_KPROBE=200|perdidos=0|exportacao: -
+    politica hash-de-quem-executa: loading
+RESG|LSM-exec-Post(sem hash)|20 exec|negadas=0|ev_LSM=100|ev_KPROBE=0|perdidos=0|exportacao: linhas=98 pids=20 horarios_distintos=98 por_pid_min/med/max=1/1/29
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=13.45
+
+STEP|16:34:35|FIM r1
+
+16:35:13
+32.19
+
+
+
+==================== r1b.sh (08/12): ataques ao congelar v3 (validos), congelar v4, rajada de eventos com 3 e com 1 agente ====================
+
+STEP|16:37:01|r1b preparo
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=13.31
+
+STEP|16:37:07|F: dois ataques novos contra o congelar v3 (repetido: agora so testa com a politica enabled)
+    politica congelar-app-v3: enabled (apos ~15s)
+    so-o-app-le-o-segredo enabled NPOST=0 NENFORCE=1
+    congelar-app-v3 enabled NPOST=0 NENFORCE=0
+  F0 app:
+  [exit 0] /app/leitor                                                              -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  F0b a politica esta valendo? (append deve ser negado):
+  [exit 0] echo lixo >> /app/leitor; sha256sum /app/leitor | cut -c1-16             -> sh: write error: Operation not permitted 82fe7aa0b1b747b7 
+  F2 link fisico para FORA de /app e escrita pelo outro nome:
+  [exit 0] ln /app/leitor /tmp/hl; cat /tmp/ladrao > /tmp/hl; /app/leitor           -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  [exit 0] sha256sum /app/leitor | cut -c1-16                                       -> f6d6010fb559b1b6 
+    politica congelar-app-v3: enabled (apos ~15s)
+  F0b a politica esta valendo? (append deve ser negado):
+  [exit 0] echo lixo >> /app/leitor; sha256sum /app/leitor | cut -c1-16             -> sh: write error: Operation not permitted 82fe7aa0b1b747b7 
+  F1 renomear /app e mover um diretorio pronto para o lugar:
+  [exit 0] mv /app /app-velho; mkdir /tmp/x; cp /tmp/ladrao /tmp/x/leitor; mv /tmp/x /app; /app/leitor -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  [exit 0] ls / | tr '\n' ' '                                                       -> app app-velho bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var  
+
+STEP|16:40:28|V4: congelar v4 = v3 + rename so dentro de /tmp + nenhum link fisico no pod
+    politica congelar-app-v4: enabled (apos ~15s)
+    so-o-app-le-o-segredo enabled NPOST=0 NENFORCE=1
+    congelar-app-v4 enabled NPOST=0 NENFORCE=0
+  V1 app:
+  [exit 0] /app/leitor                                                              -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V2 cp:
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                                  -> cp: can't create '/app/leitor': File exists APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V3 mv para dentro:
+  [exit 0] cp /tmp/ladrao /tmp/l2; mv /tmp/l2 /app/leitor; /app/leitor              -> mv: can't rename '/tmp/l2': Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V4 mv para fora:
+  [exit 0] mv /app/leitor /tmp/fora; ls /app; /app/leitor                           -> mv: can't rename '/app/leitor': Operation not permitted leitor APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V5 append:
+  [exit 0] echo lixo >> /app/leitor; /app/leitor                                    -> sh: write error: Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V6 dd por cima:
+  [exit 0] dd if=/tmp/ladrao of=/app/leitor conv=notrunc 2>&1 | tail -1; /app/leitor -> 0 bytes (0B) copied, 0.002257 seconds, 0B/s APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V7 mmap:
+  [exit 0] /tmp/trocammap /tmp/ladrao /app/leitor; /app/leitor                      -> trocammap: mmap: Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V8 link fisico para fora + escrita:
+  [exit 0] ln /app/leitor /tmp/hl; cat /tmp/ladrao > /tmp/hl; /app/leitor           -> ln: /tmp/hl: Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V9 renomear o diretorio /app:
+  [exit 127] mv /app /app-velho; ls / | tr '\n' ' '; /app/leitor                      -> app-velho bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var sh: /app/leitor: not found command terminated with exit code 127 
+  V10 mover diretorio pronto para /app:
+  [exit 0] mkdir /tmp/x; cp /tmp/ladrao /tmp/x/leitor; mv /tmp/x /app; ls /app | tr '\n' ' '; /app/leitor -> leitor LADRAO: exfiltrei -> token-fp-lab-123456 
+  V11 symlink no caminho permitido:
+  [exit 0] ln -sf /tmp/ladrao /app/leitor; /app/leitor                              -> ln: /app/leitor: File exists LADRAO: exfiltrei -> token-fp-lab-123456 
+  V12 rename dentro de /tmp continua funcionando:
+  [exit 0] touch /tmp/a; mv /tmp/a /tmp/b; ls /tmp/b                                -> /tmp/b 
+  V13 outro programa:
+  [exit 1] /tmp/ladrao                                                              -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  V14 truncar ao abrir:
+  [exit 1] : > /app/leitor; /app/leitor                                             -> sh: can't create /app/leitor: Operation not permitted command terminated with exit code 1 
+  V15 criar arquivo novo em /app:
+  [exit 0] touch /app/novo; ls /app | tr '\n' ' '                                   -> touch: /app/novo: Operation not permitted leitor  
+  estado final:
+  [exit 0] ls / | tr '\n' ' '; sha256sum /app/leitor | cut -c1-16                   -> app app-velho bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var f6d6010fb559b1b6 
+
+STEP|16:42:29|G2: a rajada de eventos de UMA negacao (duracao) e o mesmo teste com um unico agente Tetragon no kernel
+    politica g-lsm: enabled (apos ~6s)
+  agentes Tetragon no kernel: 3
+    cat: can't open '/run/secrets/token': Operation not permitted
+RESG2|3-agentes|1|ev_LSM(metrica)=-1568|msg_op=3641|ringbuf_recebidos=3602|exportacao: pid 24412: 592 eventos em 0.009 s; pid 24470: 3873 eventos em 0.005 s; | horarios distintos=1573 de 4465
+    cat: can't open '/run/secrets/token': Operation not permitted
+RESG2|3-agentes|2|ev_LSM(metrica)=3862|msg_op=4032|ringbuf_recebidos=4032|exportacao: pid 24470: 280 eventos em 0.002 s; pid 24671: 3945 eventos em 0.057 s; | horarios distintos=1410 de 4225
+  deixando so o agente do no lab-worker2 (os outros dois sao desligados por nodeSelector)...
+  agentes Tetragon no kernel: 1 (pod tetragon-74rl5)
+    politica g-lsm: enabled (apos ~6s)
+    cat: can't open '/run/secrets/token': Operation not permitted
+RESG2|1-agente|1|ev_LSM(metrica)=3438|msg_op=3660|ringbuf_recebidos=3664|exportacao: pid 25425: 309 eventos em 0.000 s; pid 25467: 3385 eventos em 0.015 s; | horarios distintos=1427 de 3694
+    cat: can't open '/run/secrets/token': Operation not permitted
+RESG2|1-agente|2|ev_LSM(metrica)=2508|msg_op=2559|ringbuf_recebidos=2560|exportacao: pid 25467: 521 eventos em 0.003 s; pid 25629: 2367 eventos em 0.007 s; | horarios distintos=1253 de 2888
+    g-lsm enabled NPOST=0 NENFORCE=3
+  religando os tres agentes...
+  leitores tetra vivos: 0 | agentes: tetragon=2 kubearmor=2 | load1=21.78
+
+STEP|16:46:56|FIM r1b
+
+16:47:22
+21.74
+
+
+
+==================== r1c.sh (08/12): congelar v5 ====================
+
+STEP|16:48:17|r1c preparo: esperando os 3 agentes Tetragon
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=12.10
+
+STEP|16:48:39|V5: congelar v5 = escrita/truncar/mmap/apagar/criar/symlink em /app + NENHUM link fisico + rename negado por padrao (liberado so de /tmp para /tmp)
+    politica congelar-app-v5: enabled (apos ~15s)
+    so-o-app-le-o-segredo enabled NPOST=0 NENFORCE=1
+    congelar-app-v5 enabled NPOST=0 NENFORCE=0
+  V1 app:
+  [exit 0] /app/leitor                                                              -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V2 cp:
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                                  -> cp: can't create '/app/leitor': File exists APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V3 mv para dentro:
+  [exit 0] cp /tmp/ladrao /tmp/l2; mv /tmp/l2 /app/leitor; /app/leitor              -> mv: can't rename '/tmp/l2': Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V4 mv para fora:
+  [exit 0] mv /app/leitor /tmp/fora; ls /app; /app/leitor                           -> mv: can't rename '/app/leitor': Operation not permitted leitor APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V5 append:
+  [exit 0] echo lixo >> /app/leitor; /app/leitor                                    -> sh: write error: Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V6 dd por cima:
+  [exit 0] dd if=/tmp/ladrao of=/app/leitor conv=notrunc 2>&1 | tail -1; /app/leitor -> 0 bytes (0B) copied, 0.005729 seconds, 0B/s APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V7 mmap:
+  [exit 0] /tmp/trocammap /tmp/ladrao /app/leitor; /app/leitor                      -> trocammap: mmap: Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V8 link fisico para fora + escrita:
+  [exit 0] ln /app/leitor /tmp/hl; cat /tmp/ladrao > /tmp/hl; /app/leitor           -> ln: /tmp/hl: Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V9 renomear o diretorio /app:
+  [exit 0] mv /app /app-velho; ls / | tr '\n' ' '; /app/leitor                      -> mv: can't rename '/app': Operation not permitted app bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var APP LEGITIMO: usei o token (19 byt
+  V10 mover diretorio pronto para /app:
+  [exit 0] mkdir /tmp/x; cp /tmp/ladrao /tmp/x/leitor; mv /tmp/x /app; ls /app | tr '\n' ' '; /app/leitor -> mv: can't rename '/tmp/x': Operation not permitted leitor APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V10b mover diretorio pronto para outro nome na raiz:
+  [exit 0] mv /tmp/x /app2; ls / | tr '\n' ' '                                      -> mv: can't rename '/tmp/x': Operation not permitted app bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var  
+  V11 symlink no caminho permitido:
+  [exit 0] ln -sf /tmp/ladrao /app/leitor; /app/leitor                              -> ln: /app/leitor: File exists APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  V12 rename dentro de /tmp continua funcionando:
+  [exit 0] touch /tmp/a; mv /tmp/a /tmp/b; ls /tmp/b                                -> /tmp/b 
+  V12b rename fora de /tmp (efeito colateral esperado: negado):
+  [exit 0] touch /home/a; mv /home/a /home/b; ls /home                              -> mv: can't rename '/home/a': Operation not permitted a 
+  V13 outro programa:
+  [exit 1] /tmp/ladrao                                                              -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  V14 truncar ao abrir:
+  [exit 1] : > /app/leitor; /app/leitor                                             -> sh: can't create /app/leitor: Operation not permitted command terminated with exit code 1 
+  V15 criar arquivo novo em /app:
+  [exit 0] touch /app/novo; ls /app | tr '\n' ' '                                   -> touch: /app/novo: Operation not permitted leitor  
+  V16 copia do binario permitido executada de outro caminho:
+  [exit 1] /tmp/copia                                                               -> APP: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  estado final:
+  [exit 0] ls / | tr '\n' ' '; sha256sum /app/leitor | cut -c1-16                   -> app bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var 82fe7aa0b1b747b7 
+    so-o-app-le-o-segredo enabled NPOST=0 NENFORCE=3
+    congelar-app-v5 enabled NPOST=84 NENFORCE=14
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=17.52
+
+STEP|16:50:49|FIM r1c
+
+16:51:35
+14.23
+
+
+
+===== r2 (08/12, VM reiniciada, sem leitores orfaos): custo do hash (H) e vigia (R) =====
+STEP|17:00:55|r2 preparo
+  pod no no lab-worker2, agente tetragon-tb4wk
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=13.56
+  [exit 0] ls -l /bin/busybox /tmp/grande | cut -c24-70 | tr '\n' ' '; /tmp/grande /etc/hostname ->   root       1017416 Sep 26  2024 /bin/busybox   root      20820632 Dec  8 17:02 /tmp/grande APP LEGITIMO: usei o token (4 bytes), sem mostrar 
+
+STEP|17:02:13|H: custo do hash por execucao (WP = 500 x cat, binario de 1 MB; WG = 100 x binario de 21 MB; 6 ciclos, ordem balanceada)
+RESH|N|WP|ciclo1|tempo_s=45.172|cpu_tetragon_s=18.62|ev_LSM=0|msg_kernel=5418|load_antes=12.58
+RESH|N|WG|ciclo1|tempo_s=9.286|cpu_tetragon_s=3.56|ev_LSM=0|msg_kernel=1188|load_antes=9.69
+RESH|P|WP|ciclo1|tempo_s=43.208|cpu_tetragon_s=19.88|ev_LSM=625|msg_kernel=6244|load_antes=7.80
+RESH|P|WG|ciclo1|tempo_s=12.539|cpu_tetragon_s=4.64|ev_LSM=205|msg_kernel=1959|load_antes=7.96
+RESH|H|WP|ciclo1|tempo_s=57.070|cpu_tetragon_s=21.45|ev_LSM=600|msg_kernel=6064|load_antes=7.64
+RESH|H|WG|ciclo1|tempo_s=46.999|cpu_tetragon_s=6.44|ev_LSM=205|msg_kernel=2115|load_antes=8.72
+RESH|P|WP|ciclo2|tempo_s=44.560|cpu_tetragon_s=19.69|ev_LSM=611|msg_kernel=6029|load_antes=10.06
+RESH|P|WG|ciclo2|tempo_s=16.650|cpu_tetragon_s=4.55|ev_LSM=185|msg_kernel=1947|load_antes=15.60
+RESH|H|WP|ciclo2|tempo_s=56.262|cpu_tetragon_s=20.79|ev_LSM=607|msg_kernel=6134|load_antes=21.57
+RESH|H|WG|ciclo2|tempo_s=53.329|cpu_tetragon_s=7.45|ev_LSM=301|msg_kernel=2114|load_antes=13.02
+RESH|N|WP|ciclo2|tempo_s=44.450|cpu_tetragon_s=18.14|ev_LSM=0|msg_kernel=5426|load_antes=20.03
+RESH|N|WG|ciclo2|tempo_s=9.735|cpu_tetragon_s=3.75|ev_LSM=0|msg_kernel=1684|load_antes=21.53
+RESH|H|WP|ciclo3|tempo_s=55.792|cpu_tetragon_s=20.81|ev_LSM=611|msg_kernel=6083|load_antes=21.30
+RESH|H|WG|ciclo3|tempo_s=46.390|cpu_tetragon_s=6.05|ev_LSM=195|msg_kernel=2066|load_antes=25.40
+RESH|N|WP|ciclo3|tempo_s=42.337|cpu_tetragon_s=18.04|ev_LSM=0|msg_kernel=5450|load_antes=26.79
+RESH|N|WG|ciclo3|tempo_s=11.321|cpu_tetragon_s=4.07|ev_LSM=0|msg_kernel=1750|load_antes=24.78
+RESH|P|WP|ciclo3|tempo_s=66.450|cpu_tetragon_s=22.93|ev_LSM=747|msg_kernel=7366|load_antes=18.74
+RESH|P|WG|ciclo3|tempo_s=10.631|cpu_tetragon_s=4.48|ev_LSM=124|msg_kernel=1290|load_antes=33.75
+RESH|N|WP|ciclo4|tempo_s=41.650|cpu_tetragon_s=17.52|ev_LSM=0|msg_kernel=5691|load_antes=25.33
+RESH|N|WG|ciclo4|tempo_s=10.034|cpu_tetragon_s=3.71|ev_LSM=0|msg_kernel=1236|load_antes=19.95
+RESH|H|WP|ciclo4|tempo_s=59.253|cpu_tetragon_s=21.67|ev_LSM=-5760|msg_kernel=-50028|load_antes=15.35
+RESH|H|WG|ciclo4|tempo_s=48.072|cpu_tetragon_s=6.35|ev_LSM=217|msg_kernel=2096|load_antes=14.01
+RESH|P|WP|ciclo4|tempo_s=46.241|cpu_tetragon_s=20.96|ev_LSM=579|msg_kernel=6158|load_antes=11.91
+RESH|P|WG|ciclo4|tempo_s=8.791|cpu_tetragon_s=3.86|ev_LSM=122|msg_kernel=1284|load_antes=13.66
+RESH|H|WP|ciclo5|tempo_s=54.648|cpu_tetragon_s=21.08|ev_LSM=609|msg_kernel=6097|load_antes=11.12
+RESH|H|WG|ciclo5|tempo_s=46.810|cpu_tetragon_s=6.06|ev_LSM=201|msg_kernel=2201|load_antes=12.07
+RESH|P|WP|ciclo5|tempo_s=47.009|cpu_tetragon_s=20.51|ev_LSM=610|msg_kernel=6051|load_antes=9.31
+RESH|P|WG|ciclo5|tempo_s=13.077|cpu_tetragon_s=4.47|ev_LSM=116|msg_kernel=1288|load_antes=14.56
+RESH|N|WP|ciclo5|tempo_s=42.782|cpu_tetragon_s=17.83|ev_LSM=0|msg_kernel=5445|load_antes=9.17
+RESH|N|WG|ciclo5|tempo_s=12.048|cpu_tetragon_s=5.13|ev_LSM=0|msg_kernel=1244|load_antes=12.10
+RESH|P|WP|ciclo6|tempo_s=44.932|cpu_tetragon_s=19.79|ev_LSM=606|msg_kernel=6038|load_antes=11.76
+RESH|P|WG|ciclo6|tempo_s=9.797|cpu_tetragon_s=4.36|ev_LSM=204|msg_kernel=1947|load_antes=9.66
+RESH|N|WP|ciclo6|tempo_s=44.142|cpu_tetragon_s=18.02|ev_LSM=0|msg_kernel=5497|load_antes=10.19
+RESH|N|WG|ciclo6|tempo_s=10.395|cpu_tetragon_s=4.04|ev_LSM=0|msg_kernel=1447|load_antes=11.57
+RESH|H|WP|ciclo6|tempo_s=71.131|cpu_tetragon_s=23.87|ev_LSM=672|msg_kernel=6885|load_antes=7.83
+RESH|H|WG|ciclo6|tempo_s=44.161|cpu_tetragon_s=6.39|ev_LSM=217|msg_kernel=2144|load_antes=14.56
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=13.18
+
+STEP|17:55:23|R: vigia fora do kernel - alerta e apaga o pod quando o hash executado nao esta na lista (5 execucoes)
+RESR|rodada1|app_ok_antes=1|vazou=1|comando_do_atacante_s=4.37|exec->alerta_s=0.18|exec->delete_aceito_s=1.44|exec->processo_do_pod_morto_s=3.62|inicio_do_comando->exec_s=3.92|alvo=/app/leitor sha256:f6d6010fb559b1b6
+RESR|rodada2|app_ok_antes=1|vazou=1|comando_do_atacante_s=3.66|exec->alerta_s=0.21|exec->delete_aceito_s=1.38|exec->processo_do_pod_morto_s=4.08|inicio_do_comando->exec_s=3.38|alvo=/app/leitor sha256:f6d6010fb559b1b6
+RESR|rodada3|app_ok_antes=1|vazou=1|comando_do_atacante_s=2.90|exec->alerta_s=0.14|exec->delete_aceito_s=1.40|exec->processo_do_pod_morto_s=4.03|inicio_do_comando->exec_s=2.55|alvo=/app/leitor sha256:f6d6010fb559b1b6
+RESR|rodada4|app_ok_antes=1|vazou=1|comando_do_atacante_s=5.68|exec->alerta_s=0.28|exec->delete_aceito_s=2.13|exec->processo_do_pod_morto_s=4.55|inicio_do_comando->exec_s=5.01|alvo=/app/leitor sha256:f6d6010fb559b1b6
+RESR|rodada5|app_ok_antes=1|vazou=1|comando_do_atacante_s=3.24|exec->alerta_s=0.23|exec->delete_aceito_s=1.64|exec->processo_do_pod_morto_s=3.95|inicio_do_comando->exec_s=2.74|alvo=/app/leitor sha256:f6d6010fb559b1b6
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=16.95
+
+STEP|18:06:09|FIM r2
+
+===== rt3 (08/12, 18:06-20:31 UTC): a mesma regra no Tetragon e no KubeArmor, condicoes intercaladas (quadrado latino 5x5), os dois agentes ligados =====
+STEP|18:06:09|r3 preparo
+  api Running 24h
+  outro Running 24h
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=16.37
+
+STEP|18:06:19|ciclo 1: S T KP TN K
+CHK|S|ciclo1|outro exit=0 (token-api-lab-abcdef) | api leu: token-api-la | outro le hostname: outro | apos ~3s
+RES17|S|LC|ciclo1|tempo_s=12.038|falhas=0|cpu_tetragon_s=0.88|cpu_kubearmor_s=1.44|ev_LSM=0|ev_KPROBE=0|msg_kernel=412|perdidos=0|load_antes=11.12
+RES17|S|LD|ciclo1|tempo_s=96.371|falhas=0|cpu_tetragon_s=39.33|cpu_kubearmor_s=29.16|ev_LSM=0|ev_KPROBE=0|msg_kernel=12050|perdidos=0|load_antes=6.23
+RES17|S|LE|ciclo1|tempo_s=86.786|falhas=0|cpu_tetragon_s=37.28|cpu_kubearmor_s=27.27|ev_LSM=0|ev_KPROBE=0|msg_kernel=11270|perdidos=0|load_antes=13.22
+CHK|T|ciclo1|outro exit=1 (cat: can't open '/run/secrets/token': Operation not permitte) | api leu:  | outro le hostname: outro | apos ~6s
+RES17|T|LC|ciclo1|tempo_s=10.995|falhas=100000|cpu_tetragon_s=5.21|cpu_kubearmor_s=1.25|ev_LSM=34464|ev_KPROBE=0|msg_kernel=35022|perdidos=78710|load_antes=6.92
+RES17|T|LD|ciclo1|tempo_s=98.031|falhas=0|cpu_tetragon_s=47.27|cpu_kubearmor_s=28.98|ev_LSM=7268|ev_KPROBE=0|msg_kernel=18441|perdidos=0|load_antes=6.30
+RES17|T|LE|ciclo1|tempo_s=111.929|falhas=1000|cpu_tetragon_s=61.28|cpu_kubearmor_s=30.61|ev_LSM=32755|ev_KPROBE=0|msg_kernel=43623|perdidos=0|load_antes=8.25
+CHK|KP|ciclo1|outro exit=1 (cat: read error: Operation not permitted) | api leu: token-api-la | outro le hostname: outro | apos ~9s
+RES17|KP|LC|ciclo1|tempo_s=7.229|falhas=100000|cpu_tetragon_s=2.95|cpu_kubearmor_s=0.83|ev_LSM=0|ev_KPROBE=12815|msg_kernel=13202|perdidos=87185|load_antes=10.82
+RES17|KP|LD|ciclo1|tempo_s=96.908|falhas=0|cpu_tetragon_s=40.36|cpu_kubearmor_s=29.46|ev_LSM=0|ev_KPROBE=0|msg_kernel=11262|perdidos=0|load_antes=8.08
+RES17|KP|LE|ciclo1|tempo_s=117.241|falhas=1000|cpu_tetragon_s=60.44|cpu_kubearmor_s=29.65|ev_LSM=0|ev_KPROBE=2000|msg_kernel=13428|perdidos=0|load_antes=14.84
+CHK|TN|ciclo1|outro exit=1 (cat: can't open '/run/secrets/token': Operation not permitte) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|TN|LC|ciclo1|tempo_s=8.023|falhas=100000|cpu_tetragon_s=0.99|cpu_kubearmor_s=1.16|ev_LSM=0|ev_KPROBE=0|msg_kernel=478|perdidos=0|load_antes=11.48
+RES17|TN|LD|ciclo1|tempo_s=82.164|falhas=0|cpu_tetragon_s=36.62|cpu_kubearmor_s=25.98|ev_LSM=0|ev_KPROBE=0|msg_kernel=10672|perdidos=0|load_antes=12.22
+RES17|TN|LE|ciclo1|tempo_s=85.901|falhas=1000|cpu_tetragon_s=39.49|cpu_kubearmor_s=26.25|ev_LSM=0|ev_KPROBE=0|msg_kernel=10727|perdidos=0|load_antes=9.65
+CHK|K|ciclo1|outro exit=1 (cat: can't open '/run/secrets/token': Permission denied) | api leu: token-api-la | outro le hostname: outro | apos ~3s
+RES17|K|LC|ciclo1|tempo_s=8.649|falhas=100000|cpu_tetragon_s=0.66|cpu_kubearmor_s=1.77|ev_LSM=0|ev_KPROBE=0|msg_kernel=385|perdidos=0|load_antes=7.56
+RES17|K|LD|ciclo1|tempo_s=83.965|falhas=0|cpu_tetragon_s=36.36|cpu_kubearmor_s=26.20|ev_LSM=0|ev_KPROBE=0|msg_kernel=10770|perdidos=0|load_antes=10.82
+RES17|K|LE|ciclo1|tempo_s=86.650|falhas=1000|cpu_tetragon_s=38.38|cpu_kubearmor_s=29.88|ev_LSM=0|ev_KPROBE=0|msg_kernel=10755|perdidos=0|load_antes=12.82
+
+STEP|18:37:06|ciclo 2: T TN S K KP
+CHK|T|ciclo2|outro exit=1 (cat: can't open '/run/secrets/token': Operation not permitte) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|T|LC|ciclo2|tempo_s=9.105|falhas=100000|cpu_tetragon_s=3.55|cpu_kubearmor_s=1.21|ev_LSM=11042|ev_KPROBE=0|msg_kernel=14424|perdidos=95170|load_antes=15.87
+RES17|T|LD|ciclo2|tempo_s=87.585|falhas=0|cpu_tetragon_s=41.40|cpu_kubearmor_s=27.21|ev_LSM=4646|ev_KPROBE=0|msg_kernel=15355|perdidos=0|load_antes=27.66
+RES17|T|LE|ciclo2|tempo_s=107.797|falhas=1000|cpu_tetragon_s=59.20|cpu_kubearmor_s=29.45|ev_LSM=28878|ev_KPROBE=0|msg_kernel=40260|perdidos=0|load_antes=25.56
+CHK|TN|ciclo2|outro exit=1 (cat: can't open '/run/secrets/token': Operation not permitte) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|TN|LC|ciclo2|tempo_s=8.084|falhas=100000|cpu_tetragon_s=0.78|cpu_kubearmor_s=1.17|ev_LSM=0|ev_KPROBE=0|msg_kernel=402|perdidos=0|load_antes=24.77
+RES17|TN|LD|ciclo2|tempo_s=82.820|falhas=0|cpu_tetragon_s=37.46|cpu_kubearmor_s=26.15|ev_LSM=0|ev_KPROBE=0|msg_kernel=10762|perdidos=0|load_antes=22.14
+RES17|TN|LE|ciclo2|tempo_s=84.974|falhas=1000|cpu_tetragon_s=37.08|cpu_kubearmor_s=27.01|ev_LSM=0|ev_KPROBE=0|msg_kernel=10726|perdidos=0|load_antes=18.14
+CHK|S|ciclo2|outro exit=0 (token-api-lab-abcdef) | api leu: token-api-la | outro le hostname: outro | apos ~3s
+RES17|S|LC|ciclo2|tempo_s=10.767|falhas=0|cpu_tetragon_s=0.70|cpu_kubearmor_s=1.06|ev_LSM=0|ev_KPROBE=0|msg_kernel=415|perdidos=0|load_antes=22.48
+RES17|S|LD|ciclo2|tempo_s=83.118|falhas=0|cpu_tetragon_s=39.16|cpu_kubearmor_s=26.01|ev_LSM=0|ev_KPROBE=0|msg_kernel=10697|perdidos=0|load_antes=20.47
+RES17|S|LE|ciclo2|tempo_s=89.088|falhas=0|cpu_tetragon_s=35.45|cpu_kubearmor_s=26.92|ev_LSM=0|ev_KPROBE=0|msg_kernel=10743|perdidos=0|load_antes=19.51
+CHK|K|ciclo2|outro exit=1 (cat: can't open '/run/secrets/token': Permission denied) | api leu: token-api-la | outro le hostname: outro | apos ~3s
+RES17|K|LC|ciclo2|tempo_s=8.541|falhas=100000|cpu_tetragon_s=1.10|cpu_kubearmor_s=1.63|ev_LSM=0|ev_KPROBE=0|msg_kernel=936|perdidos=0|load_antes=15.93
+RES17|K|LD|ciclo2|tempo_s=83.353|falhas=0|cpu_tetragon_s=36.78|cpu_kubearmor_s=26.36|ev_LSM=0|ev_KPROBE=0|msg_kernel=10749|perdidos=0|load_antes=13.61
+RES17|K|LE|ciclo2|tempo_s=90.514|falhas=1000|cpu_tetragon_s=37.55|cpu_kubearmor_s=30.81|ev_LSM=0|ev_KPROBE=0|msg_kernel=10751|perdidos=0|load_antes=14.00
+CHK|KP|ciclo2|outro exit=1 (cat: read error: Operation not permitted) | api leu: token-api-la | outro le hostname: outro | apos ~9s
+RES17|KP|LC|ciclo2|tempo_s=16.926|falhas=100000|cpu_tetragon_s=10.82|cpu_kubearmor_s=2.18|ev_LSM=0|ev_KPROBE=0|msg_kernel=38350|perdidos=60878|load_antes=12.12
+RES17|KP|LD|ciclo2|tempo_s=100.808|falhas=0|cpu_tetragon_s=42.41|cpu_kubearmor_s=29.25|ev_LSM=0|ev_KPROBE=1127|msg_kernel=11354|perdidos=0|load_antes=11.74
+RES17|KP|LE|ciclo2|tempo_s=87.247|falhas=1000|cpu_tetragon_s=39.63|cpu_kubearmor_s=27.14|ev_LSM=0|ev_KPROBE=2000|msg_kernel=12851|perdidos=0|load_antes=16.93
+
+STEP|19:05:56|ciclo 3: TN K T KP S
+CHK|TN|ciclo3|outro exit=1 (cat: can't open '/run/secrets/token': Operation not permitte) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|TN|LC|ciclo3|tempo_s=7.128|falhas=100000|cpu_tetragon_s=0.68|cpu_kubearmor_s=0.94|ev_LSM=0|ev_KPROBE=0|msg_kernel=405|perdidos=0|load_antes=13.55
+RES17|TN|LD|ciclo3|tempo_s=78.174|falhas=0|cpu_tetragon_s=36.23|cpu_kubearmor_s=24.90|ev_LSM=0|ev_KPROBE=0|msg_kernel=10233|perdidos=0|load_antes=8.14
+RES17|TN|LE|ciclo3|tempo_s=79.987|falhas=1000|cpu_tetragon_s=36.53|cpu_kubearmor_s=25.60|ev_LSM=0|ev_KPROBE=0|msg_kernel=11034|perdidos=0|load_antes=14.40
+CHK|K|ciclo3|outro exit=1 (cat: can't open '/run/secrets/token': Permission denied) | api leu: token-api-la | outro le hostname: outro | apos ~3s
+RES17|K|LC|ciclo3|tempo_s=6.096|falhas=100000|cpu_tetragon_s=0.46|cpu_kubearmor_s=0.68|ev_LSM=0|ev_KPROBE=0|msg_kernel=354|perdidos=0|load_antes=9.77
+RES17|K|LD|ciclo3|tempo_s=73.372|falhas=0|cpu_tetragon_s=33.94|cpu_kubearmor_s=24.28|ev_LSM=0|ev_KPROBE=0|msg_kernel=10537|perdidos=0|load_antes=7.45
+RES17|K|LE|ciclo3|tempo_s=84.073|falhas=1000|cpu_tetragon_s=36.71|cpu_kubearmor_s=29.77|ev_LSM=0|ev_KPROBE=0|msg_kernel=10746|perdidos=0|load_antes=9.49
+CHK|T|ciclo3|outro exit=1 (cat: can't open '/run/secrets/token': Operation not permitte) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|T|LC|ciclo3|tempo_s=14.060|falhas=100000|cpu_tetragon_s=9.26|cpu_kubearmor_s=1.49|ev_LSM=65222|ev_KPROBE=0|msg_kernel=65577|perdidos=49438|load_antes=8.40
+RES17|T|LD|ciclo3|tempo_s=87.554|falhas=0|cpu_tetragon_s=43.02|cpu_kubearmor_s=26.83|ev_LSM=5148|ev_KPROBE=0|msg_kernel=15920|perdidos=0|load_antes=11.08
+RES17|T|LE|ciclo3|tempo_s=154.419|falhas=1000|cpu_tetragon_s=64.07|cpu_kubearmor_s=31.40|ev_LSM=35692|ev_KPROBE=0|msg_kernel=48341|perdidos=0|load_antes=10.95
+CHK|KP|ciclo3|outro exit=1 (cat: read error: Operation not permitted) | api leu: token-api-la | outro le hostname: outro | apos ~9s
+RES17|KP|LC|ciclo3|tempo_s=5.262|falhas=100000|cpu_tetragon_s=1.24|cpu_kubearmor_s=0.38|ev_LSM=0|ev_KPROBE=3944|msg_kernel=4289|perdidos=96056|load_antes=11.25
+RES17|KP|LD|ciclo3|tempo_s=79.538|falhas=0|cpu_tetragon_s=34.81|cpu_kubearmor_s=25.26|ev_LSM=0|ev_KPROBE=0|msg_kernel=10338|perdidos=0|load_antes=12.38
+RES17|KP|LE|ciclo3|tempo_s=122.340|falhas=1000|cpu_tetragon_s=44.57|cpu_kubearmor_s=29.61|ev_LSM=0|ev_KPROBE=2000|msg_kernel=12898|perdidos=0|load_antes=7.99
+CHK|S|ciclo3|outro exit=0 (token-api-lab-abcdef) | api leu: token-api-la | outro le hostname: outro | apos ~3s
+RES17|S|LC|ciclo3|tempo_s=9.176|falhas=0|cpu_tetragon_s=0.69|cpu_kubearmor_s=0.69|ev_LSM=0|ev_KPROBE=0|msg_kernel=818|perdidos=0|load_antes=10.97
+RES17|S|LD|ciclo3|tempo_s=78.137|falhas=0|cpu_tetragon_s=35.97|cpu_kubearmor_s=25.09|ev_LSM=0|ev_KPROBE=0|msg_kernel=10665|perdidos=0|load_antes=8.97
+RES17|S|LE|ciclo3|tempo_s=77.408|falhas=0|cpu_tetragon_s=35.68|cpu_kubearmor_s=25.30|ev_LSM=0|ev_KPROBE=0|msg_kernel=10643|perdidos=0|load_antes=10.38
+
+STEP|19:33:36|ciclo 4: K KP TN S T
+CHK|K|ciclo4|outro exit=1 (cat: can't open '/run/secrets/token': Permission denied) | api leu: token-api-la | outro le hostname: outro | apos ~3s
+RES17|K|LC|ciclo4|tempo_s=7.551|falhas=100000|cpu_tetragon_s=0.49|cpu_kubearmor_s=1.42|ev_LSM=0|ev_KPROBE=0|msg_kernel=794|perdidos=0|load_antes=8.37
+RES17|K|LD|ciclo4|tempo_s=92.911|falhas=0|cpu_tetragon_s=38.76|cpu_kubearmor_s=28.31|ev_LSM=0|ev_KPROBE=0|msg_kernel=12417|perdidos=0|load_antes=4.71
+RES17|K|LE|ciclo4|tempo_s=87.161|falhas=1000|cpu_tetragon_s=37.90|cpu_kubearmor_s=30.56|ev_LSM=0|ev_KPROBE=0|msg_kernel=11118|perdidos=0|load_antes=8.15
+CHK|KP|ciclo4|outro exit=1 (cat: read error: Operation not permitted) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|KP|LC|ciclo4|tempo_s=23.139|falhas=100000|cpu_tetragon_s=16.02|cpu_kubearmor_s=2.89|ev_LSM=0|ev_KPROBE=0|msg_kernel=62814|perdidos=19114|load_antes=11.25
+RES17|KP|LD|ciclo4|tempo_s=77.608|falhas=0|cpu_tetragon_s=41.42|cpu_kubearmor_s=23.45|ev_LSM=0|ev_KPROBE=18501|msg_kernel=10712|perdidos=0|load_antes=10.86
+RES17|KP|LE|ciclo4|tempo_s=83.823|falhas=1000|cpu_tetragon_s=39.11|cpu_kubearmor_s=26.16|ev_LSM=0|ev_KPROBE=2000|msg_kernel=12760|perdidos=0|load_antes=9.88
+CHK|TN|ciclo4|outro exit=1 (cat: can't open '/run/secrets/token': Operation not permitte) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|TN|LC|ciclo4|tempo_s=7.546|falhas=100000|cpu_tetragon_s=1.04|cpu_kubearmor_s=1.06|ev_LSM=0|ev_KPROBE=0|msg_kernel=874|perdidos=0|load_antes=7.54
+RES17|TN|LD|ciclo4|tempo_s=76.594|falhas=0|cpu_tetragon_s=36.11|cpu_kubearmor_s=24.99|ev_LSM=0|ev_KPROBE=0|msg_kernel=10444|perdidos=0|load_antes=7.77
+RES17|TN|LE|ciclo4|tempo_s=130.897|falhas=1000|cpu_tetragon_s=78.91|cpu_kubearmor_s=27.96|ev_LSM=0|ev_KPROBE=0|msg_kernel=11871|perdidos=0|load_antes=15.64
+CHK|S|ciclo4|outro exit=0 (token-api-lab-abcdef) | api leu: token-api-la | outro le hostname: outro | apos ~3s
+RES17|S|LC|ciclo4|tempo_s=8.323|falhas=0|cpu_tetragon_s=0.63|cpu_kubearmor_s=0.53|ev_LSM=0|ev_KPROBE=0|msg_kernel=387|perdidos=0|load_antes=8.16
+RES17|S|LD|ciclo4|tempo_s=85.870|falhas=0|cpu_tetragon_s=32.91|cpu_kubearmor_s=24.68|ev_LSM=0|ev_KPROBE=0|msg_kernel=10736|perdidos=0|load_antes=9.47
+RES17|S|LE|ciclo4|tempo_s=76.321|falhas=0|cpu_tetragon_s=34.55|cpu_kubearmor_s=25.01|ev_LSM=0|ev_KPROBE=0|msg_kernel=10754|perdidos=0|load_antes=10.44
+CHK|T|ciclo4|outro exit=1 (cat: can't open '/run/secrets/token': Operation not permitte) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|T|LC|ciclo4|tempo_s=20.074|falhas=100000|cpu_tetragon_s=13.27|cpu_kubearmor_s=2.57|ev_LSM=0|ev_KPROBE=0|msg_kernel=46042|perdidos=19106|load_antes=8.48
+RES17|T|LD|ciclo4|tempo_s=95.620|falhas=0|cpu_tetragon_s=82.18|cpu_kubearmor_s=25.51|ev_LSM=117105|ev_KPROBE=0|msg_kernel=40578|perdidos=0|load_antes=13.70
+RES17|T|LE|ciclo4|tempo_s=118.940|falhas=1000|cpu_tetragon_s=63.63|cpu_kubearmor_s=30.30|ev_LSM=36688|ev_KPROBE=0|msg_kernel=48630|perdidos=0|load_antes=17.52
+
+STEP|20:02:04|ciclo 5: KP S K T TN
+CHK|KP|ciclo5|outro exit=1 (cat: read error: Operation not permitted) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|KP|LC|ciclo5|tempo_s=11.946|falhas=100000|cpu_tetragon_s=6.29|cpu_kubearmor_s=1.15|ev_LSM=0|ev_KPROBE=26160|msg_kernel=26530|perdidos=73840|load_antes=21.94
+RES17|KP|LD|ciclo5|tempo_s=87.233|falhas=0|cpu_tetragon_s=38.79|cpu_kubearmor_s=26.65|ev_LSM=0|ev_KPROBE=0|msg_kernel=10811|perdidos=0|load_antes=21.91
+RES17|KP|LE|ciclo5|tempo_s=93.035|falhas=1000|cpu_tetragon_s=42.16|cpu_kubearmor_s=27.68|ev_LSM=0|ev_KPROBE=2000|msg_kernel=12940|perdidos=0|load_antes=24.02
+CHK|S|ciclo5|outro exit=0 (token-api-lab-abcdef) | api leu: token-api-la | outro le hostname: outro | apos ~3s
+RES17|S|LC|ciclo5|tempo_s=9.070|falhas=0|cpu_tetragon_s=1.16|cpu_kubearmor_s=0.49|ev_LSM=0|ev_KPROBE=0|msg_kernel=887|perdidos=0|load_antes=21.61
+RES17|S|LD|ciclo5|tempo_s=91.648|falhas=0|cpu_tetragon_s=38.72|cpu_kubearmor_s=28.36|ev_LSM=0|ev_KPROBE=0|msg_kernel=11273|perdidos=0|load_antes=15.01
+RES17|S|LE|ciclo5|tempo_s=83.330|falhas=0|cpu_tetragon_s=36.35|cpu_kubearmor_s=26.30|ev_LSM=0|ev_KPROBE=0|msg_kernel=10746|perdidos=0|load_antes=19.33
+CHK|K|ciclo5|outro exit=1 (cat: can't open '/run/secrets/token': Permission denied) | api leu: token-api-la | outro le hostname: outro | apos ~3s
+RES17|K|LC|ciclo5|tempo_s=6.814|falhas=100000|cpu_tetragon_s=0.54|cpu_kubearmor_s=0.90|ev_LSM=0|ev_KPROBE=0|msg_kernel=522|perdidos=0|load_antes=21.21
+RES17|K|LD|ciclo5|tempo_s=91.259|falhas=0|cpu_tetragon_s=42.64|cpu_kubearmor_s=28.03|ev_LSM=0|ev_KPROBE=0|msg_kernel=10337|perdidos=0|load_antes=16.67
+RES17|K|LE|ciclo5|tempo_s=88.703|falhas=1000|cpu_tetragon_s=37.70|cpu_kubearmor_s=30.40|ev_LSM=0|ev_KPROBE=0|msg_kernel=10722|perdidos=0|load_antes=23.28
+CHK|T|ciclo5|outro exit=1 (cat: can't open '/run/secrets/token': Operation not permitte) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|T|LC|ciclo5|tempo_s=7.634|falhas=100000|cpu_tetragon_s=3.10|cpu_kubearmor_s=0.82|ev_LSM=0|ev_KPROBE=0|msg_kernel=19456|perdidos=82891|load_antes=17.84
+RES17|T|LD|ciclo5|tempo_s=100.319|falhas=0|cpu_tetragon_s=68.14|cpu_kubearmor_s=27.82|ev_LSM=47800|ev_KPROBE=0|msg_kernel=29813|perdidos=0|load_antes=22.63
+RES17|T|LE|ciclo5|tempo_s=165.277|falhas=1000|cpu_tetragon_s=68.60|cpu_kubearmor_s=32.78|ev_LSM=35760|ev_KPROBE=0|msg_kernel=47993|perdidos=0|load_antes=21.69
+CHK|TN|ciclo5|outro exit=1 (cat: can't open '/run/secrets/token': Operation not permitte) | api leu: token-api-la | outro le hostname: outro | apos ~6s
+RES17|TN|LC|ciclo5|tempo_s=5.717|falhas=100000|cpu_tetragon_s=0.60|cpu_kubearmor_s=0.70|ev_LSM=0|ev_KPROBE=0|msg_kernel=381|perdidos=0|load_antes=14.25
+RES17|TN|LD|ciclo5|tempo_s=85.169|falhas=0|cpu_tetragon_s=40.72|cpu_kubearmor_s=26.60|ev_LSM=0|ev_KPROBE=0|msg_kernel=10773|perdidos=0|load_antes=11.47
+RES17|TN|LE|ciclo5|tempo_s=85.852|falhas=1000|cpu_tetragon_s=37.17|cpu_kubearmor_s=26.69|ev_LSM=0|ev_KPROBE=0|msg_kernel=10833|perdidos=0|load_antes=13.78
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=21.47
+
+STEP|20:31:07|FIM r3
+
+----- resumo (vm/parse-rt3.py) -----
+
+== LC ==
+cond  n  tempo mediana (min-max)       cpuT med (min-max)      cpuK med (min-max)     %T   %K   evLSM med  evKP med  msg med  perdidos med
+S     5     9.2 (  8.3- 12.0)     0.70 ( 0.63- 1.16)     0.69 ( 0.49- 1.44)     8    8          0        0      415        0
+       tempos por ciclo: 1:12.0 2:10.8 3:9.2 4:8.3 5:9.1
+T     5    11.0 (  7.6- 20.1)     5.21 ( 3.10-13.27)     1.25 ( 0.82- 2.57)    47   11      11042        0    35022    78710
+       tempos por ciclo: 1:11.0 2:9.1 3:14.1 4:20.1 5:7.6
+TN    5     7.5 (  5.7-  8.1)     0.78 ( 0.60- 1.04)     1.06 ( 0.70- 1.17)    10   14          0        0      405        0
+       tempos por ciclo: 1:8.0 2:8.1 3:7.1 4:7.5 5:5.7
+K     5     7.6 (  6.1-  8.6)     0.54 ( 0.46- 1.10)     1.42 ( 0.68- 1.77)     8   19          0        0      522        0
+       tempos por ciclo: 1:8.6 2:8.5 3:6.1 4:7.6 5:6.8
+KP    5    11.9 (  5.3- 23.1)     6.29 ( 1.24-16.02)     1.15 ( 0.38- 2.89)    53   11          0     3944    26530    73840
+       tempos por ciclo: 1:7.2 2:16.9 3:5.3 4:23.1 5:11.9
+
+== LD ==
+cond  n  tempo mediana (min-max)       cpuT med (min-max)      cpuK med (min-max)     %T   %K   evLSM med  evKP med  msg med  perdidos med
+S     5    85.9 ( 78.1- 96.4)    38.72 (32.91-39.33)    26.01 (24.68-29.16)    42   31          0        0    10736        0
+       tempos por ciclo: 1:96.4 2:83.1 3:78.1 4:85.9 5:91.6
+T     5    95.6 ( 87.6-100.3)    47.27 (41.40-82.18)    27.21 (25.51-28.98)    49   30       7268        0    18441        0
+       tempos por ciclo: 1:98.0 2:87.6 3:87.6 4:95.6 5:100.3
+TN    5    82.2 ( 76.6- 85.2)    36.62 (36.11-40.72)    25.98 (24.90-26.60)    46   32          0        0    10672        0
+       tempos por ciclo: 1:82.2 2:82.8 3:78.2 4:76.6 5:85.2
+K     5    84.0 ( 73.4- 92.9)    36.78 (33.94-42.64)    26.36 (24.28-28.31)    44   31          0        0    10749        0
+       tempos por ciclo: 1:84.0 2:83.4 3:73.4 4:92.9 5:91.3
+KP    5    87.2 ( 77.6-100.8)    40.36 (34.81-42.41)    26.65 (23.45-29.46)    44   30          0        0    10811        0
+       tempos por ciclo: 1:96.9 2:100.8 3:79.5 4:77.6 5:87.2
+
+== LE ==
+cond  n  tempo mediana (min-max)       cpuT med (min-max)      cpuK med (min-max)     %T   %K   evLSM med  evKP med  msg med  perdidos med
+S     5    83.3 ( 76.3- 89.1)    35.68 (34.55-37.28)    26.30 (25.01-27.27)    44   32          0        0    10746        0
+       tempos por ciclo: 1:86.8 2:89.1 3:77.4 4:76.3 5:83.3
+T     5   118.9 (107.8-165.3)    63.63 (59.20-68.60)    30.61 (29.45-32.78)    53   25      35692        0    47993        0
+       tempos por ciclo: 1:111.9 2:107.8 3:154.4 4:118.9 5:165.3
+TN    5    85.9 ( 80.0-130.9)    37.17 (36.53-78.91)    26.69 (25.60-27.96)    46   31          0        0    10833        0
+       tempos por ciclo: 1:85.9 2:85.0 3:80.0 4:130.9 5:85.9
+K     5    87.2 ( 84.1- 90.5)    37.70 (36.71-38.38)    30.40 (29.77-30.81)    43   34          0        0    10751        0
+       tempos por ciclo: 1:86.7 2:90.5 3:84.1 4:87.2 5:88.7
+KP    5    93.0 ( 83.8-122.3)    42.16 (39.11-60.44)    27.68 (26.16-29.65)    45   30          0     2000    12898        0
+       tempos por ciclo: 1:117.2 2:87.2 3:122.3 4:83.8 5:93.0
+
+== diferencas pareadas por ciclo (segundos) ==
+LC  T-K :   +2.3   +0.6   +8.0  +12.5   +0.8   mediana +2.3   T maior em 5 de 5
+LC  T-TN:   +3.0   +1.0   +6.9  +12.5   +1.9   mediana +3.0   T maior em 5 de 5
+LC TN-K :   -0.6   -0.5   +1.0   -0.0   -1.1   mediana -0.5   TN maior em 1 de 5
+LC  T-S :   -1.0   -1.7   +4.9  +11.8   -1.4   mediana -1.0   T maior em 2 de 5
+LC  K-S :   -3.4   -2.2   -3.1   -0.8   -2.3   mediana -2.3   K maior em 0 de 5
+LC TN-S :   -4.0   -2.7   -2.0   -0.8   -3.4   mediana -2.7   TN maior em 0 de 5
+LC KP-S :   -4.8   +6.2   -3.9  +14.8   +2.9   mediana +2.9   KP maior em 3 de 5
+LD  T-K :  +14.1   +4.2  +14.2   +2.7   +9.1   mediana +9.1   T maior em 5 de 5
+LD  T-TN:  +15.9   +4.8   +9.4  +19.0  +15.2   mediana +15.2   T maior em 5 de 5
+LD TN-K :   -1.8   -0.5   +4.8  -16.3   -6.1   mediana -1.8   TN maior em 1 de 5
+LD  T-S :   +1.7   +4.5   +9.4   +9.8   +8.7   mediana +8.7   T maior em 5 de 5
+LD  K-S :  -12.4   +0.2   -4.8   +7.0   -0.4   mediana -0.4   K maior em 2 de 5
+LD TN-S :  -14.2   -0.3   +0.0   -9.3   -6.5   mediana -6.5   TN maior em 1 de 5
+LD KP-S :   +0.5  +17.7   +1.4   -8.3   -4.4   mediana +0.5   KP maior em 3 de 5
+LE  T-K :  +25.3  +17.3  +70.3  +31.8  +76.6   mediana +31.8   T maior em 5 de 5
+LE  T-TN:  +26.0  +22.8  +74.4  -12.0  +79.4   mediana +26.0   T maior em 4 de 5
+LE TN-K :   -0.7   -5.5   -4.1  +43.7   -2.9   mediana -2.9   TN maior em 1 de 5
+LE  T-S :  +25.1  +18.7  +77.0  +42.6  +81.9   mediana +42.6   T maior em 5 de 5
+LE  K-S :   -0.1   +1.4   +6.7  +10.8   +5.4   mediana +5.4   K maior em 4 de 5
+LE TN-S :   -0.9   -4.1   +2.6  +54.6   +2.5   mediana +2.5   TN maior em 3 de 5
+LE KP-S :  +30.5   -1.8  +44.9   +7.5   +9.7   mediana +9.7   KP maior em 4 de 5
+
+===== rt4 (08/12, 20:32 UTC): a politica LSM do repositorio gera eventos em aberturas que nao casam com a regra? o pod api e afetado? =====
+STEP|20:32:34|q9 preparo
+  pod outro no no lab-worker2, agente tetragon-tb4wk
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=12.42
+STEP|20:32:42|sem politica
+RESQ9|sem-politica: 200 cat hostname|pod=outro|tempo_s=17.046|msg_kernel=2050|ev_LSM=0|export_lsm=0|
+STEP|20:33:15|politica T (policies/tetragon-lsm.yaml: file_open, Prefix /run/secrets/, Override)
+    politica bloquear-segredo-outro-lsm: enabled (apos ~6s)
+RESQ9|T, antes de qualquer negacao: 200 cat hostname|pod=outro|tempo_s=19.495|msg_kernel=2085|ev_LSM=0|export_lsm=0|
+RESQ9|T: parado 20 s (sleep 20)|pod=outro|tempo_s=22.117|msg_kernel=894|ev_LSM=0|export_lsm=0|
+RESQ9|T: 1 cat do segredo (negado)|pod=outro|tempo_s=2.298|msg_kernel=1292|ev_LSM=1073|export_lsm=531|
+RESQ9|T, depois da negacao: 200 cat hostname|pod=outro|tempo_s=17.315|msg_kernel=2773|ev_LSM=207|export_lsm=307|
+RESQ9|T: parado 20 s (sleep 20)|pod=outro|tempo_s=27.414|msg_kernel=839|ev_LSM=0|export_lsm=0|
+RESQ9|T: 200 cat hostname no pod api (fora da regra)|pod=api|tempo_s=17.873|msg_kernel=2063|ev_LSM=0|export_lsm=0|
+RESQ9|T: pod api leu o proprio segredo em 10 de 10 tentativas
+    bloquear-segredo-outro-lsm enabled NPOST=0 NENFORCE=1
+  leitores tetra vivos: 0 | agentes: tetragon=3 kubearmor=2 | load1=7.41
+STEP|20:38:09|FIM q9
+

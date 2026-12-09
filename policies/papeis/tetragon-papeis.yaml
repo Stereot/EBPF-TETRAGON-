@@ -1,0 +1,44 @@
+# Tetragon: politica por PAPEL (usuario Linux) no mesmo pod. Testada na VM em 09/12/2026 (Tetragon 1.7.0, kernel 6.8).
+#   admin (uid 2001)      le o segredo e a configuracao
+#   dev (uid 2002)        le a configuracao, NAO le o segredo
+#   convidado (uid 2003)  NAO le nem o segredo nem a configuracao
+#   root e qualquer outro: NAO leem o segredo (a regra libera so o admin)
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: papeis
+  namespace: pagamentos
+spec:
+  podSelector:
+    matchLabels:
+      app: papeis
+  lsmhooks:
+  - hook: "file_open"
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+      source: "current_task"
+      resolve: "cred.uid.val"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values: ["/run/secrets/"]
+      - index: 1
+        operator: "NotEqual"
+        values: ["2001"]
+      matchActions:
+      - action: Override
+        argError: -1
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values: ["/srv/config.txt"]
+      - index: 1
+        operator: "Equal"
+        values: ["2003"]
+      matchActions:
+      - action: Override
+        argError: -1

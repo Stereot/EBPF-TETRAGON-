@@ -1,0 +1,13 @@
+Contexto da medicao:
+  No do pod 'outro' : lab-worker2  (CPU e RSS abaixo medidos SOMENTE neste no)
+  Tetragon ativo    : 0 pod(s) no cluster | RSS neste no: 0 MB
+  KubeArmor ativo   : 0 agente(s) no cluster | RSS neste no: 0 MB
+
+== Parte 1: Sem politica ativa (500 iteracoes no pod 'outro') ==
+  A) so abrir arquivo comum (read < /etc/hostname)      0.940 s  (1.9 ms/iter)
+  B) so criar processo (/bin/true)                      8.346 s  (16.7 ms/iter)
+  C) criar processo e abrir arquivo (cat)               8.628 s  (17.3 ms/iter)
+  CPU dos agentes no no 'lab-worker2' durante a Parte 1 (19.0s): Tetragon ~0.0% | KubeArmor ~0.0%
+
+== Parte 3: Carga HTTP continua (200 requisicoes ao pod 'outro', sem criar processo por requisicao) ==
+  HTTP sem politica                                   209.0 req/s | p50=3.82 ms  p95=10.21 ms  p99=18.32 ms

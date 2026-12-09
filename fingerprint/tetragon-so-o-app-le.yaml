@@ -1,0 +1,30 @@
+# Tetragon: so /app/leitor abre /run/secrets no pod app (identidade por CAMINHO).
+# NoPost evita a enxurrada de eventos por negacao do gancho LSM no Tetragon 1.7.0 (ver resultado 18).
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: so-o-app-le-o-segredo
+  namespace: fp
+spec:
+  podSelector:
+    matchLabels:
+      app: app
+  lsmhooks:
+  - hook: "file_open"
+    args:
+    - index: 0
+      type: "file"
+    selectors:
+    - matchBinaries:
+      - operator: "NotIn"
+        values:
+        - "/app/leitor"
+      matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/run/secrets/"
+      matchActions:
+      - action: Override
+        argError: -1
+      - action: NoPost

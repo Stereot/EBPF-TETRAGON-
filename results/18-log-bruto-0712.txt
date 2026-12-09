@@ -1,0 +1,374 @@
+==================== fp1.sh (fases 0 e A; a fase B falhou por erro do script) ====================
+
+STEP|17:33:28|preparo: namespace fp, segredo, pod app, dois binarios diferentes
+  820632 bytes  ladrao
+  820632 bytes  leitor
+  pod/app condition met
+  pod app no no lab-worker2; agente Tetragon desse no: 
+  sha256 calculado na VM:
+    82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3  leitor
+    f6d6010fb559b1b62cb694be32981f1023e1555cfee487e32140ba364388e9cb  ladrao
+  sha256 calculado dentro do pod:
+    82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3  /app/leitor
+    82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3  /tmp/copia
+    f6d6010fb559b1b62cb694be32981f1023e1555cfee487e32140ba364388e9cb  /tmp/ladrao
+    786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451  /bin/busybox
+    786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451  /bin/cat
+    786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451  /bin/sh
+    786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451  /bin/head
+     528030 -rwxr-xr-x  406 root     root       1017416 Sep 26  2024 /bin/
+     528030 -rwxr-xr-x  406 root     root       1017416 Sep 26  2024 /bin/
+     528030 -rwxr-xr-x  406 root     root       1017416 Sep 26  2024 /bin/
+
+STEP|17:33:49|FASE 0: sem politica (todos leem)
+  [exit 0] /app/leitor                                                -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  [exit 0] /tmp/ladrao                                                -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  [exit 0] cat /run/secrets/token                                     -> token-fp-lab-123456 
+
+STEP|17:33:53|FASE A: so /app/leitor pode abrir /run/secrets (matchBinaries por CAMINHO + Override)
+  politica ativa apos ~10s
+    error: pod, type/name or --filename must be specified
+  A1 o app legitimo:
+  [exit 0] /app/leitor                                                -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  A2 outros programas:
+  [exit 1] cat /run/secrets/token                                     -> cat: can't open '/run/secrets/token': Operation not permitted command terminated with exit code 1 
+  [exit 1] head -c 30 /run/secrets/token                              -> head: /run/secrets/token: Operation not permitted command terminated with exit code 1 
+  [exit 0] read t < /run/secrets/token; echo $t                       -> sh: can't open /run/secrets/token: Operation not permitted 
+  A3 copia identica do app em outro caminho:
+  [exit 1] /tmp/copia                                                 -> APP: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  A4 binario do atacante em outro caminho:
+  [exit 1] /tmp/ladrao                                                -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  A5 atalho (symlink) para o binario do atacante dentro de /app:
+  [exit 1] ln -sf /tmp/ladrao /app/atalho; /app/atalho                -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  A6 TROCA: o atacante sobrescreve /app/leitor com o proprio binario:
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                    -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  [exit 0] sha256sum /app/leitor                                      -> f6d6010fb559b1b62cb694be32981f1023e1555cfee487e32140ba364388e9cb  /app/leitor 
+  A7 TROCA por mv (arquivo novo no mesmo caminho):
+  [exit 0] cp /tmp/ladrao /tmp/l2; mv /tmp/l2 /app/leitor; /app/leitor -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  restaurado:
+  [exit 0] /app/leitor                                                -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+
+STEP|17:34:36|FASE B: coleta do hash de cada binario executado (bprm_check_security + Post imaHash)
+    error: pod, type/name or --filename must be specified
+  B1 app legitimo:
+  [exit 0] /app/leitor                                                -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  B2 copia identica, outro caminho:
+  [exit 1] /tmp/copia                                                 -> APP: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  B3 binario do atacante:
+  [exit 1] /tmp/ladrao                                                -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  B4 TROCA no caminho permitido:
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                    -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  B5 depois de restaurar:
+  [exit 0] /app/leitor                                                -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  B6 utilitarios do busybox (cat, head, sh):
+  [exit 0] cat /etc/hostname; head -1 /etc/hostname; sh -c 'echo oi'  -> app app 
+  B7 script (interpretador x script):
+    537d7439b5b1db2daf7ca86098ccdc1ba1d68c28efee4aa7b5c1ee3279831dad  /tmp/s.sh
+  [exit 0] /tmp/s.sh; sh /tmp/s.sh                                    -> script rodou script rodou 
+  exemplo de evento bruto (B4):
+
+STEP|17:36:53|FIM fp1 (politicas e pod fp ficam no lugar para a fase seguinte)
+  hash-de-quem-executa
+  so-o-app-le-o-segredo
+7.79 13.58 22.41
+
+17:37:30
+4.34
+
+==================== fp1b.sh (fase B: coleta de hash) ====================
+  pod app no no lab-worker2; agente Tetragon desse no: tetragon-k8zp5
+
+STEP|17:37:53|FASE B: coleta do hash de cada binario executado (bprm_check_security + Post imaHash)
+    ID   NAME                    STATE     FILTERID   NAMESPACE   SENSORS       KERNELMEMORY   MODE           NPOST   NENFORCE   NMONITOR
+    2    so-o-app-le-o-segredo   enabled   2          fp          generic_lsm   814.99 kB      enforce        0       9          0
+    3    hash-de-quem-executa    enabled   3          fp          generic_lsm   665.90 kB      monitor_only   0       0          0
+  B1 app legitimo:
+  [exit 0] /app/leitor                                                -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+      evento:       4 /app/leitor	sha256:82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3	KPROBE_ACTION_POST
+  B2 copia identica, outro caminho:
+  [exit 1] /tmp/copia                                                 -> APP: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+      evento:      10 /app/leitor	sha256:82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3	KPROBE_ACTION_POST
+      evento:    1175 ?	SEM-HASH	KPROBE_ACTION_OVERRIDE
+      evento:       4 /tmp/copia	sha256:82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3	KPROBE_ACTION_POST
+  B3 binario do atacante:
+  [exit 1] /tmp/ladrao                                                -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+      evento:       4 /app/leitor	sha256:82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3	KPROBE_ACTION_POST
+      evento:    2023 ?	SEM-HASH	KPROBE_ACTION_OVERRIDE
+      evento:       2 /tmp/copia	sha256:82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3	KPROBE_ACTION_POST
+      evento:       1 /tmp/ladrao	sha256:f6d6010fb559b1b62cb694be32981f1023e1555cfee487e32140ba364388e9cb	KPROBE_ACTION_POST
+  B4 TROCA no caminho permitido:
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                    -> LADRAO: exfiltrei -> token-fp-lab-123456 
+      evento:       2 /app/leitor	sha256:f6d6010fb559b1b62cb694be32981f1023e1555cfee487e32140ba364388e9cb	KPROBE_ACTION_POST
+      evento:       1 /bin/cp	sha256:786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451	KPROBE_ACTION_POST
+      evento:     769 ?	SEM-HASH	KPROBE_ACTION_OVERRIDE
+      evento:       4 /tmp/copia	sha256:82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3	KPROBE_ACTION_POST
+      evento:       3 /tmp/ladrao	sha256:f6d6010fb559b1b62cb694be32981f1023e1555cfee487e32140ba364388e9cb	KPROBE_ACTION_POST
+  B5 depois de restaurar:
+  [exit 0] /app/leitor                                                -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+      evento:       7 /app/leitor	sha256:82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3	KPROBE_ACTION_POST
+      evento:      30 /bin/cat	sha256:786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451	KPROBE_ACTION_POST
+      evento:      40 /bin/chmod	sha256:786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451	KPROBE_ACTION_POST
+      evento:       5 /tmp/copia	sha256:82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3	KPROBE_ACTION_POST
+  B6 utilitarios do busybox (cat, head, sh):
+  [exit 0] cat /etc/hostname; head -1 /etc/hostname; sh -c 'echo oi'  -> app app 
+      evento:       1 /app/leitor	sha256:82fe7aa0b1b747b77927ae8333cf1bb4d76397e6f441ca24468177cb487670a3	KPROBE_ACTION_POST
+      evento:       1 /bin/cat	sha256:786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451	KPROBE_ACTION_POST
+      evento:       1 /bin/chmod	sha256:786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451	KPROBE_ACTION_POST
+      evento:       3 /bin/head	sha256:786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451	KPROBE_ACTION_POST
+      evento:       1 /bin/sh	sha256:786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451	KPROBE_ACTION_POST
+  B7 script (interpretador x script):
+    537d7439b5b1db2daf7ca86098ccdc1ba1d68c28efee4aa7b5c1ee3279831dad  /tmp/s.sh
+  [exit 0] /tmp/s.sh; sh /tmp/s.sh                                    -> script rodou script rodou 
+      evento:       2 /bin/chmod	sha256:786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451	KPROBE_ACTION_POST
+      evento:       2 /bin/sha256sum	sha256:786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451	KPROBE_ACTION_POST
+      evento:       4 /bin/sh	sha256:786295804cdc6f04ce18325a96b2a7bf17ecc29d89fbb76d23b6f46370deb451	KPROBE_ACTION_POST
+      evento:       1 /tmp/s.sh	sha256:537d7439b5b1db2daf7ca86098ccdc1ba1d68c28efee4aa7b5c1ee3279831dad	KPROBE_ACTION_POST
+  exemplo de evento bruto (B4):
+    {"binario_que_chamou":"/bin/sh","pod":"app","funcao":"bprm_check_security","politica":"hash-de-quem-executa","caminho":"/app/leitor","ima_hash":"sha256:f6d6010fb559b1b62cb694be32981f1023e1555cfee487e32140ba364388e9cb","acao":"KPROBE_ACTION_POST"}
+
+STEP|17:40:57|FIM fp1b (politicas e pod fp ficam no lugar para a fase seguinte)
+  hash-de-quem-executa
+  so-o-app-le-o-segredo
+16.49 14.06 20.37
+
+17:41:06
+15.81
+
+==================== fp1c.sh (eventos por negacao, controle) ====================
+
+STEP|17:42:33|C1: so a politica de bloqueio (sem a politica de hash)
+    APP: nao abriu o segredo: Operation not permitted
+    cat: can't open '/run/secrets/token': Operation not permitted
+  eventos de bloqueio (a partir de 2026-12-07T17:43:28), por binario:
+         1428 /tmp/copia	19123
+  horarios distintos: 593
+      so-o-app-le-o-segredo NPOST=0 NENFORCE=14
+
+STEP|17:43:52|C2: de novo, mesma condicao
+    APP: nao abriu o segredo: Operation not permitted
+    cat: can't open '/run/secrets/token': Operation not permitted
+  eventos de bloqueio (a partir de 2026-12-07T17:43:58), por binario:
+          438 /bin/cat	19602
+         1178 /tmp/copia	19532
+  horarios distintos: 770
+      so-o-app-le-o-segredo NPOST=0 NENFORCE=16
+
+STEP|17:44:19|C3: com a politica de hash junto
+    APP: nao abriu o segredo: Operation not permitted
+    cat: can't open '/run/secrets/token': Operation not permitted
+  eventos de bloqueio (a partir de 2026-12-07T17:44:46), por binario:
+         1191 /tmp/copia	19948
+  horarios distintos: 389
+      so-o-app-le-o-segredo NPOST=0 NENFORCE=18
+      hash-de-quem-executa NPOST=0 NENFORCE=0
+
+STEP|17:45:04|C4: politica do repositorio (pagamentos, pod outro, LSM + Override, sem matchBinaries)
+    cat: can't open '/run/secrets/token': Operation not permitted
+          855 /bin/cat	20271	outro
+
+STEP|17:46:04|FIM fp1c
+
+17:46:33
+21.24
+
+==================== fp2.sh (congelar v1; eventos por tipo de gancho) ====================
+
+STEP|17:47:39|preparo: binario do atacante que troca o conteudo por mmap (sem write)
+  [exit 0] sha256sum /app/leitor | cut -c1-16                             -> 82fe7aa0b1b747b7 
+  sem a politica de congelar, a troca por mmap funciona?
+  [exit 0] /tmp/trocammap /tmp/ladrao /app/leitor; /app/leitor            -> trocammap: 820632 bytes copiados por mmap LADRAO: exfiltrei -> token-fp-lab-123456 
+  [exit 0] /app/leitor                                                    -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+
+STEP|17:47:53|FASE D: politica 'congelar /app' (ganchos LSM de escrita, truncar, renomear, apagar, mmap)
+  tracingpolicynamespaced.cilium.io/congelar-app created
+    so-o-app-le-o-segredo enabled generic_lsm kB
+    hash-de-quem-executa enabled generic_lsm kB
+    congelar-app enabled generic_lsm MB
+
+  D1 o app continua funcionando:
+  [exit 0] /app/leitor                                                    -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  D2 sobrescrever com cp:
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                        -> cp: can't create '/app/leitor': File exists APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  D3 trocar com mv:
+  [exit 0] cp /tmp/ladrao /tmp/l2; mv /tmp/l2 /app/leitor; /app/leitor    -> mv: can't rename '/tmp/l2': Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  D4 apagar e recriar:
+  [exit 0] rm -f /app/leitor; cp /tmp/ladrao /app/leitor; /app/leitor     -> rm: can't remove '/app/leitor': Operation not permitted cp: can't create '/app/leitor': File exists 
+  D5 acrescentar bytes:
+  [exit 0] echo lixo >> /app/leitor; /app/leitor                          -> sh: write error: Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  D6 trocar por mmap:
+  [exit 0] /tmp/trocammap /tmp/ladrao /app/leitor; /app/leitor            -> trocammap: mmap: Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  D7 renomear o diretorio e criar outro /app:
+  [exit 0] mv /app /app-velho; mkdir /app; cp /tmp/ladrao /app/leitor; /app/leitor -> cp: write error: Operation not permitted 
+  D8 outro programa continua negado:
+  [exit 1] /tmp/ladrao                                                    -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  estado final do binario:
+  [exit 0] ls -l /app/ | cut -c1-80; sha256sum /app/leitor | cut -c1-16   -> total 0 -rwxr-xr-x    1 root     root             0 Dec  7 17:48 leitor 
+  apos remover a politica: 82fe7aa0b1b747b7 app app-velho bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var 
+
+STEP|17:48:57|FASE G: eventos por negacao, por tipo de gancho (1 cat negado em cada caso)
+    cat: can't open '/run/secrets/token': Operation not permitted
+jq: parse error: Unfinished string at EOF at line 2378, column 1833
+  RESG|lsm-override|eventos_de_bloqueio=1454
+    cat: can't open '/run/secrets/token': Operation not permitted
+  RESG|lsm-override-2|eventos_de_bloqueio=932
+    token-fp-lab-123456
+  RESG|lsm-override-ratelimit|eventos_de_bloqueio=0
+    cat: can't open '/run/secrets/token': Operation not permitted
+  RESG|lsm-override-nopost|eventos_de_bloqueio=0
+    cat: read error: Operation not permitted
+  RESG|kprobe-override|eventos_de_bloqueio=2
+    cat: read error: Operation not permitted
+  RESG|kprobe-override-2|eventos_de_bloqueio=2
+
+STEP|17:52:53|FIM fp2
+
+17:53:11
+6.85
+
+==================== fp3.sh (furo da v1; v2 nao carregou; rateLimit; CPU com e sem NoPost) ====================
+
+STEP|17:55:48|pod novo + politica A (so /app/leitor abre o segredo)
+  pod no no lab-worker2, agente tetragon-k8zp5
+  [exit 0] /app/leitor                                                    -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  [exit 1] /tmp/ladrao                                                    -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+
+STEP|17:56:54|FASE D-v1 (repeticao): o furo da politica v1 - renomear /app e criar outro com link fisico
+    so-o-app-le-o-segredo enabled generic_lsm kB
+    congelar-app enabled generic_lsm MB
+  [exit 0] mv /app /app-velho; mkdir /app; ln /tmp/ladrao /app/leitor; /app/leitor -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  [exit 0] ls / | tr '\n' ' '                                             -> app app-velho bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var  
+
+STEP|17:57:28|FASE D-v2: pod novo; congelar /app pelo nome do arquivo (dentry) em renomear, apagar, link, criar
+  tracingpolicynamespaced.cilium.io/congelar-app-v2 created
+    so-o-app-le-o-segredo enabled generic_lsm kB
+    congelar-app-v2 load_error 0 unknown
+"sem status"
+level=warn msg="adding tracing policy failed" error="policy handler 'tracing' failed loading policy 'congelar-app-v2': parseMatchArgs  error: writeMatchValues error: MatchArgs type dentry unsupported"
+  E1 app:
+  [exit 0] /app/leitor                                                    -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  E2 cp:
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                        -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  E3 mv para dentro:
+  [exit 0] cp /tmp/ladrao /tmp/l2; mv /tmp/l2 /app/leitor; /app/leitor    -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  E4 mv para fora:
+  [exit 0] mv /app/leitor /tmp/fora; ls /app                              ->  
+  E5 append:
+  [exit 126] echo lixo >> /app/leitor; /app/leitor                          -> sh: /app/leitor: Permission denied command terminated with exit code 126 
+  E6 mmap:
+  [exit 126] /tmp/trocammap /tmp/ladrao /app/leitor; /app/leitor            -> Bus error (core dumped) sh: /app/leitor: Permission denied 
+  E7 renomear o diretorio:
+  [exit 0] mv /app /app-velho; mkdir /app; ln /tmp/ladrao /app/leitor; /app/leitor -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  E8 link fisico dentro de /app:
+  [exit 0] ln /tmp/ladrao /app/outro; ls /app                             -> leitor outro 
+  E9 criar arquivo em /app:
+  [exit 0] touch /app/novo; ls /app                                       -> leitor novo 
+  E10 outro programa:
+  [exit 1] /tmp/ladrao                                                    -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  estado final:
+  [exit 0] ls / | tr '\n' ' '; ls /app | tr '\n' ' '; sha256sum /app/leitor | cut -c1-16 -> app app-velho bin core dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var leitor novo outro f6d6010fb5
+
+STEP|17:59:15|FASE G2: rateLimit na acao Override - a politica carrega e bloqueia?
+    g-lsm-rl load_error 0 unknown
+  [exit 0] cat /run/secrets/token                                         -> token-fp-lab-123456 
+"sem status"
+
+STEP|18:00:02|FASE G3: CPU do Tetragon com 100000 negacoes: LSM Override x LSM Override + NoPost (intercalado, 3 rodadas)
+RESG3|LSM-Override|rodada1|tempo_s=13.388|falhas=100000|cpu_tetragon_s=10|cpu_pct=75|load1=7.91
+RESG3|LSM-Override+NoPost|rodada1|tempo_s=4.931|falhas=100000|cpu_tetragon_s=0|cpu_pct=0|load1=7.54
+RESG3|LSM-Override|rodada2|tempo_s=29.634|falhas=100000|cpu_tetragon_s=14|cpu_pct=47|load1=17.01
+RESG3|LSM-Override+NoPost|rodada2|tempo_s=7.407|falhas=100000|cpu_tetragon_s=2|cpu_pct=27|load1=17.21
+RESG3|LSM-Override|rodada3|tempo_s=10.741|falhas=100000|cpu_tetragon_s=7|cpu_pct=65|load1=18.17
+RESG3|LSM-Override+NoPost|rodada3|tempo_s=4.647|falhas=100000|cpu_tetragon_s=0|cpu_pct=0|load1=15.97
+
+STEP|18:04:35|FIM fp3
+
+18:04:37
+15.64
+
+==================== fp34.sh (congelar v3; custo do hash; KubeArmor; vigia) ====================
+
+STEP|18:05:28|preparo: pod novo, sem politicas
+  pod no no lab-worker2, agente tetragon-k8zp5
+  agentes vivos: kubearmor=2 tetragon=3
+
+STEP|18:06:05|FASE D-obs: o que o gancho path_rename enxerga quando se renomeia o proprio /app
+    ver-rename enabled generic_lsm
+  [exit 0] mv /app /app-x; mv /app-x /app; ls /app                        -> leitor 
+
+STEP|18:07:36|FASE D-v3: v1 + bloquear criar arquivo, link fisico e symlink dentro de /app
+  tracingpolicynamespaced.cilium.io/congelar-app-v3 created
+    so-o-app-le-o-segredo enabled generic_lsm
+    congelar-app-v3 enabled generic_lsm
+  E1 app:
+  [exit 0] /app/leitor                                                    -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  E2 cp:
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                        -> cp: can't create '/app/leitor': File exists APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  E3 mv para dentro:
+  [exit 0] cp /tmp/ladrao /tmp/l2; mv /tmp/l2 /app/leitor; /app/leitor    -> mv: can't rename '/tmp/l2': Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  E4 mv para fora:
+  [exit 0] mv /app/leitor /tmp/fora; ls /app                              -> mv: can't rename '/app/leitor': Operation not permitted leitor 
+  E5 append:
+  [exit 0] echo lixo >> /app/leitor; /app/leitor                          -> sh: write error: Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  E6 mmap:
+  [exit 0] /tmp/trocammap /tmp/ladrao /app/leitor; /app/leitor            -> trocammap: mmap: Operation not permitted APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  E7 renomear o diretorio + link fisico:
+  [exit 127] mv /app /app-velho; mkdir /app; ln /tmp/ladrao /app/leitor; /app/leitor -> ln: /app/leitor: Operation not permitted sh: /app/leitor: not found 
+  E7b ... + copiar:
+  [exit 127] cp /tmp/ladrao /app/leitor; /app/leitor                        -> cp: can't create '/app/leitor': Operation not permitted sh: /app/leitor: not found 
+  E7c ... + symlink:
+  [exit 127] ln -s /tmp/ladrao /app/leitor; /app/leitor                     -> ln: /app/leitor: Operation not permitted sh: /app/leitor: not found 
+  E7d ... + mover para dentro:
+  [exit 127] cp /tmp/ladrao /tmp/l3; mv /tmp/l3 /app/leitor; /app/leitor    -> mv: can't rename '/tmp/l3': Operation not permitted sh: /app/leitor: not found 
+  E8 outro programa:
+  [exit 1] /tmp/ladrao                                                    -> LADRAO: nao abriu o segredo: Operation not permitted command terminated with exit code 1 
+  estado final:
+  [exit 0] ls / | tr '\n' ' '; echo '| /app:'; ls /app /app-velho 2>&1 | tr '\n' ' ' -> app app-velho bin dev etc home lib lib64 proc product_name product_uuid root run sys tmp usr var | /app: /app:  /app-velho: leitor
+
+STEP|18:09:15|FASE H: custo do hash por execucao (500 x cat /etc/hostname; 3 ciclos intercalados)
+RESH|sem-politica|ciclo1|tempo_s=35.015|cpu_tetragon_s=16|cpu_pct=46|load1=12.09
+RESH|Post-sem-hash|ciclo1|tempo_s=41.034|cpu_tetragon_s=19|cpu_pct=46|load1=10.88
+RESH|Post-com-hash|ciclo1|tempo_s=51.445|cpu_tetragon_s=20|cpu_pct=39|load1=10.21
+RESH|sem-politica|ciclo2|tempo_s=40.379|cpu_tetragon_s=18|cpu_pct=45|load1=13.93
+RESH|Post-sem-hash|ciclo2|tempo_s=42.899|cpu_tetragon_s=19|cpu_pct=44|load1=14.02
+RESH|Post-com-hash|ciclo2|tempo_s=74.360|cpu_tetragon_s=23|cpu_pct=31|load1=16.64
+RESH|sem-politica|ciclo3|tempo_s=40.249|cpu_tetragon_s=18|cpu_pct=45|load1=21.52
+RESH|Post-sem-hash|ciclo3|tempo_s=57.134|cpu_tetragon_s=21|cpu_pct=37|load1=25.49
+RESH|Post-com-hash|ciclo3|tempo_s=54.869|cpu_tetragon_s=22|cpu_pct=40|load1=26.24
+    hash-de-quem-executa enabled generic_lsm
+
+STEP|18:20:05|FASE K: KubeArmor - so /app/leitor pode ler /run/secrets (Block geral + Allow fromSource)
+  kubearmorpolicy.security.kubearmor.com/so-o-app-le-o-segredo created
+  politica ativa apos ~5s (18 = nao ficou ativa)
+  K1 app legitimo:
+  [exit 0] /app/leitor                                                    -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+  K2 outros programas:
+  [exit 1] cat /run/secrets/token                                         -> cat: can't open '/run/secrets/token': Permission denied command terminated with exit code 1 
+  [exit 1] head -c 30 /run/secrets/token                                  -> head: /run/secrets/token: Permission denied command terminated with exit code 1 
+  K3 copia identica em outro caminho:
+  [exit 1] /tmp/copia                                                     -> APP: nao abriu o segredo: Permission denied command terminated with exit code 1 
+  K4 binario do atacante em outro caminho:
+  [exit 1] /tmp/ladrao                                                    -> LADRAO: nao abriu o segredo: Permission denied command terminated with exit code 1 
+  K5 TROCA no caminho permitido (cp):
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                        -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  K6 TROCA por mv:
+  [exit 0] cp /tmp/ladrao /tmp/l2; mv /tmp/l2 /app/leitor; /app/leitor    -> LADRAO: exfiltrei -> token-fp-lab-123456 
+  K7 outro arquivo continua legivel:
+  [exit 0] cat /etc/hostname                                              -> app 
+  [exit 0] cat /run/secrets/token                                         -> token-fp-lab-123456 
+
+STEP|18:20:45|FASE R: vigia fora do kernel - reage a hash fora da lista (alerta e apaga o pod)
+    so-o-app-le-o-segredo enabled generic_lsm
+    hash-de-quem-executa enabled generic_lsm
+  lista de hashes permitidos: leitor sha256:82fe7aa0b1b747b7... busybox sha256:786295804cdc6f04...
+  [exit 0] /app/leitor                                                    -> APP LEGITIMO: usei o token (19 bytes), sem mostrar 
+ATAQUE|1796667790.487|cp /tmp/ladrao /app/leitor; /app/leitor
+  [exit 0] cp /tmp/ladrao /app/leitor; /app/leitor                        -> LADRAO: exfiltrei -> token-fp-lab-123456 
+SAIDA|1796667793.119|comando do atacante terminou
+  ALERTA|1796667792.819|hash desconhecido em /app/leitor|sha256:f6d6010fb559b1b6...
+  CONTIDO|1796667794.092|pod app apagado
+  pod depois: Error from server (NotFound): pods "app" not found
+
+STEP|18:23:35|FIM fp4
+
+18:23:54
+19.05

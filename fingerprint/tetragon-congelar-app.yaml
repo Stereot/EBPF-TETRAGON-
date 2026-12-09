@@ -1,0 +1,145 @@
+# Tetragon: "congelar /app" (versao 5, a unica que nao furou nos testes de 08/12).
+# Usar junto com tetragon-so-o-app-le.yaml. Impede trocar o conteudo do binario permitido:
+#   - escrita, truncar e mmap gravavel em arquivos de /app
+#   - apagar, criar, link e symlink dentro de /app
+#   - NENHUM link fisico no pod (um link para fora de /app permitia escrever pelo outro nome)
+#   - rename negado por padrao; liberado apenas de /tmp para /tmp
+#     (o Tetragon enxerga a raiz do conteiner como caminho vazio, e nenhum filtro casa com ela;
+#      por isso a regra e "nega tudo, libera /tmp", e nao "nega o que mexe em /app")
+# Efeitos colaterais: nada no pod pode renomear arquivos fora de /tmp nem criar links fisicos.
+# Versoes anteriores (v1, v3, v4) tinham furos: ver results/18-vm-fingerprint.txt.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: congelar-app
+  namespace: fp
+spec:
+  lsmhooks:
+  - args:
+    - index: 0
+      type: file
+    - index: 1
+      type: int
+    hook: file_permission
+    selectors:
+    - matchActions:
+      - action: Override
+        argError: -1
+      matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /app/
+      - index: 1
+        operator: Mask
+        values:
+        - "2"
+  - args:
+    - index: 0
+      type: file
+    hook: file_truncate
+    selectors:
+    - matchActions:
+      - action: Override
+        argError: -1
+      matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /app/
+  - args:
+    - index: 0
+      type: file
+    - index: 1
+      type: uint64
+    - index: 3
+      type: uint64
+    hook: mmap_file
+    selectors:
+    - matchActions:
+      - action: Override
+        argError: -1
+      matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /app/
+      - index: 1
+        operator: Mask
+        values:
+        - "2"
+      - index: 3
+        operator: Mask
+        values:
+        - "1"
+  - args:
+    - index: 0
+      type: path
+    - index: 2
+      type: path
+    hook: path_rename
+    selectors:
+    - matchActions:
+      - action: NoPost
+      matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /tmp
+      - index: 2
+        operator: Prefix
+        values:
+        - /tmp
+    - matchActions:
+      - action: Override
+        argError: -1
+  - args:
+    - index: 1
+      type: path
+    hook: path_link
+    selectors:
+    - matchActions:
+      - action: Override
+        argError: -1
+  - args:
+    - index: 0
+      type: path
+    hook: path_unlink
+    selectors:
+    - matchActions:
+      - action: Override
+        argError: -1
+      matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /app
+  - args:
+    - index: 0
+      type: path
+    hook: path_mknod
+    selectors:
+    - matchActions:
+      - action: Override
+        argError: -1
+      matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /app
+  - args:
+    - index: 0
+      type: path
+    hook: path_symlink
+    selectors:
+    - matchActions:
+      - action: Override
+        argError: -1
+      matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /app
+  podSelector:
+    matchLabels:
+      app: app

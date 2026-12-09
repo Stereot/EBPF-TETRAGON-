@@ -1,0 +1,82 @@
+== A0 controle sem politica
+  bin-proibido                                 rc=127 bin-proibido: applet not found
+  wget                                         rc=0   ok-api
+  where wget                                   rc=1   ls: /usr/bin/wget: No such file or directory
+== A ka-arquivo-binario
+  cat /run/secrets/token                       rc=1   cat: can't open '/run/secrets/token': Permission denied
+  head -1 /run/secrets/token                   rc=0   token-api-lab-abcdef
+  /bin/head -1 /run/secrets/token              rc=0   token-api-lab-abcdef
+  grep . /run/secrets/token                    rc=0   token-api-lab-abcdef
+  /tmp/app/cat /run/secrets/token              rc=0   token-api-lab-abcdef
+== A ka-processo
+  bin-proibido                                 rc=126 sh: /tmp/bin-proibido: Permission denied
+  wget                                         rc=0   ok-api
+  udp nslookup                                 rc=0   Server:		10.96.0.10
+== A ka-rede
+  bin-proibido                                 rc=127 bin-proibido: applet not found
+  wget                                         rc=1   wget: socket: Permission denied
+  udp nslookup                                 rc=0   Server:		10.96.0.10
+== A tet-arquivo-binario
+  cat /run/secrets/token                       rc=1   cat: can't open '/run/secrets/token': Operation not permitte
+  head -1 /run/secrets/token                   rc=0   token-api-lab-abcdef
+  /bin/head -1 /run/secrets/token              rc=0   token-api-lab-abcdef
+  grep . /run/secrets/token                    rc=0   token-api-lab-abcdef
+  /tmp/app/cat /run/secrets/token              rc=0   token-api-lab-abcdef
+par-arquivo-binario   13s
+== A tet-processo
+  bin-proibido                                 rc=126 sh: /tmp/bin-proibido: Operation not permitted
+  wget                                         rc=0   ok-api
+  udp nslookup                                 rc=0   Server:		10.96.0.10
+par-processo   43s
+== A tet-rede
+  bin-proibido                                 rc=127 bin-proibido: applet not found
+  wget                                         rc=1   wget: socket: Operation not permitted
+  udp nslookup                                 rc=0   Server:		10.96.0.10
+par-rede   18s
+== B papeis
+pod/papeis created
+pod/papeis condition met
+  -- sem politica
+    root       | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    admin      | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    dev        | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    convidado  | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+tracingpolicynamespaced.cilium.io/papeis-lsm created
+ID   NAME         STATE     FILTERID   NAMESPACE    SENSORS       KERNELMEMORY   MODE      NPOST   NENFORCE   NMONITOR
+51   papeis-lsm   enabled   51         pagamentos   generic_lsm   814.99 kB      enforce   0       0          0
+  -- Tetragon lsm
+    root       | /run/secrets/token NEGA(1) | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname NEGA(124)
+    admin      | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    dev        | /run/secrets/token NEGA(1) | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    convidado  | /run/secrets/token NEGA(1) | /srv/config.txt NEGA(1) | /srv/dono.txt LE | /etc/hostname LE
+tracingpolicynamespaced.cilium.io/papeis-kp created
+ID   NAME        STATE     FILTERID   NAMESPACE    SENSORS          KERNELMEMORY   MODE      NPOST   NENFORCE   NMONITOR
+52   papeis-kp   enabled   52         pagamentos   generic_kprobe   3.14 MB        enforce   0       0          0
+  -- Tetragon kp
+    root       | /run/secrets/token NEGA(1) | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    admin      | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    dev        | /run/secrets/token NEGA(1) | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    convidado  | /run/secrets/token NEGA(1) | /srv/config.txt NEGA(1) | /srv/dono.txt LE | /etc/hostname LE
+kubearmorpolicy.security.kubearmor.com/papeis-ka created
+  -- KubeArmor ownerOnly Block
+    root       | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt NEGA(1) | /etc/hostname NEGA(124)
+    admin      | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt NEGA(1) | /etc/hostname LE
+    dev        | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt NEGA(1) | /etc/hostname LE
+    convidado  | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt NEGA(1) | /etc/hostname LE
+kubearmorpolicy.security.kubearmor.com/papeis-ka created
+  -- KubeArmor ownerOnly Allow
+    root       | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    admin      | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    dev        | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    convidado  | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+  -- apos limpar
+    root       | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    admin      | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    dev        | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+    convidado  | /run/secrets/token LE | /srv/config.txt LE | /srv/dono.txt LE | /etc/hostname LE
+FIM
+ 03:47:59 up 11:43,  1 user,  load average: 10.63, 24.15, 89.28
+
+03:51:24
+12.23
+

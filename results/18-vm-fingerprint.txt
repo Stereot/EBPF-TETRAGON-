@@ -1,0 +1,212 @@
+18 - VM: fingerprint (identidade do binario que le o segredo): caminho x hash, no Tetragon e no KubeArmor
+Datas: 07/12/2026 (primeira bateria) e 08/12/2026 (revisao e retestes). Esta versao substitui a de 07/12.
+VM tetragon-k8s (Ubuntu 24.04, kernel 6.8.0-147, BPF LSM ativo, sem ima_policy), kind 3 nos,
+Tetragon 1.7.0 e KubeArmor 1.7.6 ligados ao mesmo tempo (KubeArmor sem politica, exceto na fase K).
+Origem: etapa final combinada com a professora ("entender como o Tetragon aplica fingerprints").
+Logs brutos: results/18-log-bruto-0712.txt (07/12) e results/18-19-log-bruto.txt (08/12).
+Scripts (em results/18-scripts/): fp1.sh ... fp34.sh (07/12); rt-comum.sh + rt1-corpo.sh, rt1b-corpo.sh, rt1c-corpo.sh, rt2-corpo.sh (08/12).
+Politicas e fontes em C: fingerprint/.
+
+== O que mudou na revisao de 08/12 (leia primeiro) ==
+1. A politica "congelar /app" v3, que em 07/12 constava como "nenhuma tentativa vazou", TEM DOIS FUROS. Dois ataques que
+   nao tinham sido tentados vazam o segredo. Foi escrita a v5, que barrou as 16 tentativas feitas (secao D).
+2. As medidas de tempo e custo de 07/12 (secoes G, H e R) rodaram com a VM contaminada: 18 leitores "tetra getevents"
+   tinham ficado vivos dentro dos conteineres do Tetragon, 2 deles ocupando um processador inteiro cada. As tres foram
+   refeitas em 08/12 com a VM reiniciada e sem leitores. Os resultados de bloqueia/nao bloqueia (A, B, D, K) nao
+   dependem de carga e continuam validos, com as correcoes abaixo.
+3. "De 400 a 1450 eventos por negacao" estava mal descrito. O numero nao cresce por negacao (secao G).
+4. O teste de symlink de 07/12 nao provava que o Tetragon usa o caminho real. Agora ha um teste que prova (secao A).
+5. Custo do hash e vigia: as conclusoes de 07/12 se mantiveram, agora com mais repeticoes (secoes H e R).
+
+== Pergunta ==
+Ate aqui a regra era "o pod X nao le o segredo". O passo seguinte e "dentro do pod, SO o programa certo le o segredo".
+Para isso a ferramenta precisa reconhecer o programa. Ha dois jeitos: pelo CAMINHO do binario ou pelo CONTEUDO (hash).
+O que o Tetragon faz com cada um? Da para bloquear por hash? E o KubeArmor?
+
+== O que o Tetragon 1.7.0 oferece (conferido no CRD do cluster e na documentacao) ==
+- Seletores disponiveis: matchArgs, matchBinaries, matchParentBinaries, matchPIDs, matchNamespaces, matchCapabilities,
+  matchData, matchReturnArgs e variantes. NAO existe seletor por hash.
+- matchBinaries compara o CAMINHO do binario (campos: operator, values, followChildren).
+- Hash: so como informacao no evento. A acao Post aceita "imaHash: true" em ganchos LSM (bprm_check_security, file_open,
+  mmap_file e outros) e o evento passa a trazer "ima_hash": "sha256:...". Funcionou aqui sem ligar o IMA no boot
+  (a documentacao diz que no kernel 6.1+ nao precisa; o hash e recalculado a cada evento, o que a secao H confirma).
+Conclusao desta parte: no Tetragon o fingerprint por conteudo serve para DETECTAR, nao para BLOQUEAR.
+
+== Cenario ==
+Namespace fp, pod app (busybox:1.37), segredo montado em /run/secrets/token.
+/app/leitor  = programa legitimo (C estatico): le o token e so informa o tamanho.   sha256 82fe7aa0...
+/tmp/ladrao  = programa do atacante (C estatico): le o token e imprime.             sha256 f6d6010f...
+/tmp/copia   = copia identica do leitor em outro caminho.                           sha256 82fe7aa0...
+O atacante ja esta dentro do pod, como root do conteiner (mesma premissa dos testes de burla anteriores).
+Os binarios de 08/12 foram recompilados na VM e tem os mesmos hashes de 07/12.
+
+== A. Lista de permitidos por CAMINHO (Tetragon: file_open + matchBinaries NotIn /app/leitor + Override) ==
+Sem politica: leitor, ladrao e cat leem o segredo.
+Com a politica (07/12):
+  /app/leitor                               le                 (esperado)
+  cat, head, read do shell                  negado             "Operation not permitted"
+  /tmp/copia (mesmo conteudo, outro caminho) negado
+  /tmp/ladrao                               negado
+  cp /tmp/ladrao /app/leitor; /app/leitor   VAZOU              "LADRAO: exfiltrei -> token-fp-lab-123456"
+  mv de um arquivo novo para /app/leitor    VAZOU
+  troca do conteudo por mmap (sem write)    VAZOU
+Que caminho o Tetragon compara (08/12, politica conferida como "enabled" antes de testar):
+  cd /app; ./leitor (caminho relativo)                       le
+  /tmp/atalho-ok, symlink para /app/leitor                   le        (vale o destino do symlink, nao o nome usado)
+  /tmp/leitor-hl, link fisico do /app/leitor                 negado    (mesmo arquivo, outro caminho)
+  /app/leitor trocado por symlink para /tmp/ladrao           negado    (o destino e /tmp/ladrao)
+O Tetragon decide pelo caminho final do arquivo executado, depois de resolver symlinks. No evento do gancho de execucao
+o caminho aparece resolvido (/app/leitor); ja o campo "process.binary" mostra o nome usado na chamada (/tmp/atalho-ok).
+Correcao: o teste de symlink de 07/12 (/app/atalho -> /tmp/ladrao) seria negado de qualquer forma e nao provava isso.
+A regra por caminho barra qualquer OUTRO programa, mas nao percebe quando o conteudo do caminho permitido e trocado.
+
+== B. Coleta do hash (Tetragon: bprm_check_security + Post imaHash: true) ==
+O hash do evento e igual ao sha256sum calculado dentro do pod e na VM, em todos os casos:
+  /app/leitor (legitimo)                    sha256:82fe7aa0...
+  /tmp/copia                                sha256:82fe7aa0...   (mesmo conteudo, caminho diferente)
+  /tmp/ladrao                               sha256:f6d6010f...
+  /app/leitor depois da troca               sha256:f6d6010f...   (o caminho e o permitido, o hash denuncia)
+  /app/leitor depois de restaurado          sha256:82fe7aa0...
+  /bin/cat, /bin/head, /bin/sh, /bin/cp     sha256:78629580...   (todos iguais: sao o mesmo arquivo busybox)
+  /tmp/s.sh executado direto (com #!)       sha256:537d7439...   (hash do proprio script)
+  sh /tmp/s.sh                              so aparece o hash do /bin/sh
+Dois limites do hash vistos aqui: em imagens busybox/Alpine ele nao distingue cat de sh; e um script passado como
+argumento ao interpretador nao aparece (so o interpretador).
+
+== D. Fechar a troca com o proprio Tetragon ("congelar /app") ==
+Como nao da para bloquear por hash, a alternativa e impedir que o conteudo do caminho permitido mude.
+Foram cinco versoes. So a ultima passou em todas as tentativas.
+v1 (5 ganchos LSM: file_permission com escrita, file_truncate, mmap_file com escrita compartilhada, path_rename, path_unlink):
+  barrou cp, mv, rm, append e troca por mmap. FUROU em: mv /app /app-velho; mkdir /app; ln /tmp/ladrao /app/leitor.
+v2 (filtrar pelo nome do arquivo, tipo dentry): a politica nao carrega. Erro: "MatchArgs type dentry unsupported".
+v3 (v1 + path_link, path_mknod, path_symlink no diretorio /app; 8 ganchos): em 07/12 nenhuma tentativa vazou.
+  Em 08/12, com a politica "enabled" e a negacao de escrita conferida antes de cada ataque, DOIS ATAQUES NOVOS VAZARAM:
+  F2  ln /app/leitor /tmp/hl; cat /tmp/ladrao > /tmp/hl; /app/leitor
+      O link fisico da ao mesmo arquivo um segundo nome fora de /app; a escrita por esse nome nao e barrada.
+      Resultado: "LADRAO: exfiltrei -> token-fp-lab-123456" (o sha256 de /app/leitor virou f6d6010f...).
+  F1  mv /app /app-velho; mkdir /tmp/x; cp /tmp/ladrao /tmp/x/leitor; mv /tmp/x /app; /app/leitor
+      O diretorio falso e montado em /tmp e movido pronto para o lugar. Resultado: VAZOU.
+v4 (v3 + negar rename cujo diretorio de origem ou de destino nao comeca por /tmp + nenhum link fisico no pod):
+  fechou o F2, mas o F1 continuou vazando. Motivo, visto nos eventos do gancho path_rename: o Tetragon mostra o
+  diretorio raiz do conteiner como caminho VAZIO (o campo "path" nem aparece), e nenhum filtro casa com ele:
+  nem Equal "/" (a tentativa da v1) nem NotPrefix "/tmp". Para /tmp o caminho aparece normalmente.
+v5 (arquivo fingerprint/tetragon-congelar-app.yaml, 145 linhas, 8 ganchos LSM):
+  como nao da para escrever "nega o que mexe em /app", a regra de rename virou "nega tudo, libera so de /tmp para /tmp".
+  Mantidos: escrita, truncar e mmap gravavel em /app; apagar, criar e symlink em /app; nenhum link fisico no pod.
+  Tentativas de 08/12 (16), todas com o app legitimo conferido em seguida:
+    cp por cima; mv para dentro; mv para fora; append; dd por cima; troca por mmap; truncar ao abrir     negados
+    link fisico para fora + escrita (F2)                                                                 negado
+    renomear /app; mover diretorio pronto para /app (F1) ou para /app2                                   negados
+    symlink no caminho permitido; criar arquivo novo em /app                                             negados
+    /tmp/ladrao direto; copia identica em /tmp                                                           negados
+    mv dentro de /tmp                                                                                    funciona
+  Ao final: /app/leitor com o hash original (82fe7aa0...), /app no lugar, app funcionando. Nenhuma vazou.
+  Contadores da politica no periodo: 14 negacoes.
+  Efeitos colaterais da v5: nenhum processo do pod consegue renomear arquivos fora de /tmp nem criar links fisicos.
+  Uma aplicacao que grava "arquivo.tmp" e renomeia para o nome final fora de /tmp quebraria.
+  Nao testado na v5: apagar com rm direto (o cp por cima tenta apagar e recebeu "File exists", sinal de que o apagar
+  foi negado, mas nao houve um teste so de rm).
+Leitura honesta: a v3 parecia fechada e nao estava. A v5 passou em 16 tentativas, o que nao prova que nao exista uma 17a.
+
+== K. O mesmo problema no KubeArmor (Block em /run/secrets + Allow fromSource /app/leitor) ==
+Politica de 20 linhas, ativa em menos de 5 s. Testado em 07/12 (nao refeito: e resultado de bloqueia/nao bloqueia).
+  /app/leitor                               le
+  cat, head                                 negado             "Permission denied"
+  /tmp/copia, /tmp/ladrao                   negado
+  cp /tmp/ladrao /app/leitor; /app/leitor   VAZOU
+  mv de um arquivo novo para /app/leitor    VAZOU
+O KubeArmor tambem identifica o programa pelo caminho e tem exatamente o mesmo furo.
+Nao testado no KubeArmor: uma politica equivalente ao "congelar /app"; os testes de symlink e link fisico da secao A.
+
+== R. Reagir ao hash fora do kernel (vigia) - refeito em 08/12, 5 execucoes ==
+Um script le os eventos do Tetragon; se o hash executado nao esta na lista (leitor, busybox), alerta e apaga o pod
+(kubectl delete --grace-period=0 --force). O atacante roda: cp /tmp/ladrao /app/leitor; /app/leitor.
+Tempos contados a partir do horario que o KERNEL registrou a execucao do binario trocado:
+  execucao   segredo vazou   alerta    API aceitou apagar   processo do pod morto
+  1          sim             0,18 s    1,44 s               3,62 s
+  2          sim             0,21 s    1,38 s               4,08 s
+  3          sim             0,14 s    1,40 s               4,03 s
+  4          sim             0,28 s    2,13 s               4,55 s
+  5          sim             0,23 s    1,64 s               3,95 s
+O segredo vazou nas 5. O alerta sai em 0,1 a 0,3 s, mas o binario trocado le o segredo em milissegundos; o pod so
+morre de fato cerca de 4 s depois. Serve para avisar e conter, nao para impedir.
+Correcao: em 07/12 (1 execucao) constava "alerta em 2,3 s; pod apagado em 3,6 s". Aqueles tempos contavam a partir do
+inicio do comando do atacante, incluindo 2,5 a 5 s de partida do kubectl exec, e "apagado" era a API aceitar o pedido.
+
+== H. Custo de coletar o hash - refeito em 08/12 ==
+6 ciclos, ordem das condicoes balanceada (cada condicao 2 vezes em cada posicao), os dois agentes ligados, VM sem leitores.
+Tempo total da carga, em segundos:
+                                   500 x cat /etc/hostname (busybox, 1 MB)      100 x um binario de 21 MB
+Condicao                           mediana   minimo-maximo                     mediana   minimo-maximo
+Tetragon sem politica              43,5      41,7 - 45,2                        10,2      9,3 - 12,0
+Post em cada exec, sem hash        45,6      43,2 - 66,5                        11,6      8,8 - 16,7
+Post em cada exec, com hash        56,7      54,6 - 71,1                        46,9      44,2 - 53,3
+- Binario de 1 MB: com hash ficou mais lento que sem politica nos 6 ciclos e mais lento que "Post sem hash" em 5 de 6.
+  Diferenca na mediana: +11 s em 500 execucoes, cerca de +22 ms por execucao (+24% sobre "Post sem hash").
+- Binario de 21 MB: 4 vezes mais lento, nos 6 ciclos. Cerca de +350 ms por execucao.
+- O custo cresce com o tamanho do arquivo (cerca de 17 a 22 ms por MB nesta VM) e se repete em toda execucao: o hash
+  nao fica guardado de uma execucao para a outra.
+- CPU do processo do Tetragon quase nao muda (500 x cat: 18,0 s sem politica, 20,2 s com Post, 21,3 s com hash).
+  O calculo do hash acontece no kernel, na conta do processo que esta sendo executado; aparece no tempo, nao no agente.
+- "Post sem hash" contra "sem politica": diferenca pequena (2 s em 500 execucoes) e dentro da variacao entre ciclos.
+Comparacao com 07/12 (3 ciclos, VM contaminada): 40,2 / 42,9 / 54,9 s. A conclusao se manteve.
+
+== G. Achado lateral: enxurrada de eventos no gancho LSM file_open - refeito em 08/12 ==
+Contagem pelas metricas do agente (tetragon_events_total, mensagens recebidas do kernel) e pelo arquivo de exportacao,
+sem usar "tetra getevents". Pod app, VM limpa.
+  Politica                                     aberturas   eventos gerados
+  LSM file_open + Override                     1 negada    4136 e 4716 (duas medicoes)
+  LSM file_open + Override                     10 negadas  6744
+  LSM file_open + Override                     100 negadas 15469   (contador de negacoes do kernel: correto)
+  LSM file_open + so Post (sem bloquear)       10 lidas    9772
+  LSM file_open + Override + NoPost            10 negadas  0       (a leitura continua negada)
+  kprobe security_file_permission + Override   10 negadas  20
+  kprobe security_file_permission + Override   100 negadas 200
+  LSM bprm_check_security + Post               20 exec     100     (mediana de 1 por processo; um processo teve 29)
+O que da para afirmar:
+- A enxurrada existe em VM limpa. Nao era efeito dos leitores orfaos.
+- Vem do kernel: o numero de mensagens que o agente recebe do kernel e igual ao numero de eventos. Nao e duplicacao
+  na exportacao. Repetido com um unico agente Tetragon no cluster: 2559 e 3660 eventos para 1 negacao. Nao e efeito
+  de haver 3 nos kind no mesmo kernel.
+- NAO e "N eventos por negacao", como constava em 07/12 ("de 400 a 1450"). Uma unica negacao ja dispara milhares de
+  eventos em 5 a 60 ms, e 100 negacoes geram so 3 a 4 vezes mais que 1. O total nao e proporcional.
+- Acontece tambem sem bloqueio (so Post em file_open). Esta ligada ao gancho LSM file_open, nao a acao Override.
+- O gancho kprobe gera exatamente 2 eventos por negacao.
+- Com NoPost junto do Override nao sai evento nenhum e o bloqueio continua. O preco e nao registrar a tentativa.
+- "rateLimit" na acao Override nao resolve: a politica fica em load_error e nao bloqueia (07/12).
+- Depois da primeira negacao num pod, execucoes seguintes nesse pod continuam gerando eventos LSM mesmo abrindo
+  arquivos fora da regra: 200 x cat /etc/hostname deram 0 eventos antes da negacao e 207 depois (resultado 19, rt4).
+  Na rajada, parte dos eventos trazia o numero do processo da negacao ANTERIOR. Parece reenvio do ultimo evento.
+  Pod parado nao gera eventos; outro pod (api) nao e afetado.
+Causa nao identificada (parece defeito do sensor LSM nesta versao; nao foi procurado relato no projeto Tetragon).
+O efeito disso no tempo e na CPU foi remedido junto com a comparacao com o KubeArmor: ver resultado 19.
+Os numeros de 07/12 para "100000 negacoes com e sem NoPost" foram medidos com a VM contaminada e saem deste arquivo.
+
+== O que da para afirmar ==
+1. Tetragon e KubeArmor reconhecem o programa pelo CAMINHO. Os dois barram outros programas e copias em outro caminho,
+   e os dois deixam o segredo vazar se o atacante trocar o conteudo do caminho permitido.
+2. O Tetragon compara o caminho final do arquivo, com symlinks resolvidos. Trocar o caminho permitido por um symlink
+   para outro binario nao engana a regra; trocar o CONTEUDO engana.
+3. O Tetragon consegue ver o fingerprint de conteudo (sha256 via IMA) e o valor e correto, mas so no evento:
+   nao existe bloqueio por hash na versao 1.7.0. O KubeArmor nao foi avaliado quanto a coleta de hash.
+4. Com hash da para detectar a troca em 0,1 a 0,3 s, mas o segredo ja saiu (5 de 5) e o pod leva ~4 s para morrer.
+5. Para impedir de fato, no Tetragon, e preciso congelar o diretorio do binario. Funcionou na quinta versao da
+   politica (8 ganchos, 145 linhas, com efeitos colaterais no pod). Duas versoes anteriores pareciam fechadas e
+   tinham furo. E facil errar, e nao ha como provar que a v5 nao tem outro.
+6. Coletar hash em toda execucao custa tempo proporcional ao tamanho do binario: cerca de +22 ms por execucao com
+   1 MB e +350 ms com 21 MB, nesta VM.
+
+== Limites e o que nao foi testado ==
+- Um cenario so (um pod, um binario estatico), VM aninhada, os dois agentes ligados durante as medidas. A VM, mesmo
+  parada, fica com carga de 7 a 13 por causa do cluster kind com os dois agentes; os tempos absolutos sao altos por isso.
+- Atacante como root do conteiner com sistema de arquivos gravavel. Nao testado: readOnlyRootFilesystem do Kubernetes
+  (alternativa mais simples para impedir a troca), binario dinamico com LD_PRELOAD, ptrace ou /proc/PID/mem.
+- Se o proprio programa permitido mostrar o segredo (ex.: cat), qualquer um que o execute le o segredo: lista de
+  permitidos por binario restringe QUAL programa le, nao QUEM o chama.
+- Enxurrada de eventos: causa nao investigada. rm direto sob a v5: nao testado.
+- Incidentes de 08/12, para quem for repetir: (a) encerrar "kubectl exec ... tetra getevents" pelo lado de fora NAO
+  encerra o tetra dentro do conteiner; eles se acumulam e consomem CPU (limpeza usada: pkill dentro dos nos kind).
+  (b) Uma politica em estado "loading" ainda nao esta valendo; a primeira tentativa do reteste testou cedo demais e
+  foi descartada (esta no log, marcada como invalida). Os scripts agora esperam o estado "enabled".
+  (c) As atualizacoes automaticas do Ubuntu (apt-daily) foram desativadas na VM para nao rodarem durante as medidas.
+- VM em 07/12: no boot os nos ficaram NotReady ~10 min e o Kubernetes apagou os pods api/outro (recriados antes dos testes).

@@ -1,0 +1,68 @@
+Politicas pareadas durante a medicao isolada (09/12/2026), uma ferramenta ligada por vez.
+Saida de ./demo/demo-pareadas.sh tetragon (so o Tetragon ligado) e ./demo/demo-pareadas.sh ka (so o KubeArmor ligado).
+
+########## So o Tetragon ##########
+Preparando binarios de teste no pod 'outro' e servidor HTTP no pod 'api'...
+
+== Controle SEM politica (tudo deve funcionar)
+    /tmp/proibido/true                   -> executou
+    /bin/wget                            -> executou e conectou
+    rede TCP (busybox wget)              -> conectou
+    head do segredo                      -> leu
+
+== [Tetragon LSM] Politica completa (arquivo + processo + rede): tet-completa.yaml
+  1) Arquivo (/run/secrets/token):
+    pod api: LEU o segredo      -> leitura permitida/vazou [token-api-lab-abcdef]
+    pod outro: NAO leu o segredo  -> BLOQUEADO            [exit=1: cat: can't open '/run/secrets/token': Operation not permitte]
+  2) Processo:
+    /tmp/proibido/true                   -> BLOQUEADO  [rc=255: exec /tmp/proibido/true: operation not permitted]
+    /bin/wget                            -> BLOQUEADO  [rc=255: exec /bin/wget: operation not permitted]
+    /bin/true (controle)                 -> permitido
+  3) Rede TCP (pod outro -> http://10.244.1.2:8080/index.html):
+    busybox wget                         -> BLOQUEADO  [rc=1: wget: socket: Operation not permitted]
+    HTTP no proprio api                  -> [ok-api]
+
+== [Tetragon LSM] Lista de permitidos por binario no mesmo pod 'outro': tet-arquivo-binario.yaml
+    cat                                  -> BLOQUEADO  [rc=1: cat: can't open '/run/secrets/token': Operation not permitte]
+    head                                 -> BLOQUEADO  [rc=1: head: /run/secrets/token: Operation not permitted]
+    grep                                 -> BLOQUEADO  [rc=2: grep: /run/secrets/token: Operation not permitted]
+    sh (read < arquivo)                  -> BLOQUEADO  [rc=1: sh: can't open /run/secrets/token: Operation not permitted]
+    binario da app (/tmp/app/cat)        -> PERMITIDO [token-api-lab-abcdef]
+
+== Resumo: tudo como esperado (o controle passou sem politica e as politicas bloquearam).
+   Lembrete: o bloqueio de processo e por CAMINHO; 'busybox wget' passa pela regra de processo
+   (por isso ele foi usado no teste de rede).
+rc pareadas=0
+
+########## So o KubeArmor ##########
+Preparando binarios de teste no pod 'outro' e servidor HTTP no pod 'api'...
+
+== Controle SEM politica (tudo deve funcionar)
+    /tmp/proibido/true                   -> executou
+    /bin/wget                            -> executou e conectou
+    rede TCP (busybox wget)              -> conectou
+    head do segredo                      -> leu
+
+== [KubeArmor] Politica completa (arquivo + processo + rede): ka-completa.yaml
+  1) Arquivo (/run/secrets/token):
+    pod api: LEU o segredo      -> leitura permitida/vazou [token-api-lab-abcdef]
+    pod outro: NAO leu o segredo  -> BLOQUEADO            [exit=1: cat: can't open '/run/secrets/token': Permission denied]
+  2) Processo:
+    /tmp/proibido/true                   -> BLOQUEADO  [rc=255: exec /tmp/proibido/true: permission denied]
+    /bin/wget                            -> BLOQUEADO  [rc=255: exec /bin/wget: permission denied]
+    /bin/true (controle)                 -> permitido
+  3) Rede TCP (pod outro -> http://10.244.1.2:8080/index.html):
+    busybox wget                         -> BLOQUEADO  [rc=1: wget: socket: Permission denied]
+    HTTP no proprio api                  -> [ok-api]
+
+== [KubeArmor] Lista de permitidos por binario no mesmo pod 'outro': ka-arquivo-binario.yaml
+    cat                                  -> BLOQUEADO  [rc=1: cat: can't open '/run/secrets/token': Permission denied]
+    head                                 -> BLOQUEADO  [rc=1: head: /run/secrets/token: Permission denied]
+    grep                                 -> BLOQUEADO  [rc=2: grep: /run/secrets/token: Permission denied]
+    sh (read < arquivo)                  -> BLOQUEADO  [rc=1: sh: can't open /run/secrets/token: Permission denied]
+    binario da app (/tmp/app/cat)        -> PERMITIDO [token-api-lab-abcdef]
+
+== Resumo: tudo como esperado (o controle passou sem politica e as politicas bloquearam).
+   Lembrete: o bloqueio de processo e por CAMINHO; 'busybox wget' passa pela regra de processo
+   (por isso ele foi usado no teste de rede).
+rc pareadas=0

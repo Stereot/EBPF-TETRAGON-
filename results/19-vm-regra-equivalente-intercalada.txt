@@ -1,0 +1,114 @@
+19 - VM: a MESMA regra no Tetragon e no KubeArmor, refeita com as condicoes INTERCALADAS
+Data: 08/12/2026, 18:06 a 20:38 UTC. VM tetragon-k8s (Ubuntu 24.04, kernel 6.8.0-147, 4 CPUs, 6 GB, VirtualBox aninhado),
+kind 3 nos, Tetragon 1.7.0 e KubeArmor 1.7.6. VM reiniciada no mesmo dia, sem leitores de eventos ligados.
+Origem: revisao dos resultados 17 e 18. Este arquivo corrige duas conclusoes do resultado 17 (ver "O que muda").
+Log bruto e resumo: results/18-19-log-bruto.txt (blocos rt3 e rt4). Scripts (em results/19-scripts/): rt-comum.sh + rt3-corpo.sh, rt4-corpo.sh,
+parse-rt3.py.
+
+== Por que refazer ==
+No resultado 17 as condicoes foram medidas em sequencia, com o KubeArmor sempre por ultimo, e a carga da VM subiu de
+3,6 para 24 ao longo da bateria. A ordem podia explicar a diferenca. Alem disso, o resultado 18 mostrou que a politica
+LSM do Tetragon gera uma enxurrada de eventos, o que podia explicar a CPU alta.
+
+== Metodo ==
+Os dois agentes ligados o tempo todo; so as politicas sao trocadas. Namespace pagamentos, pod "outro" (o da regra).
+5 condicoes, 5 ciclos, ordem em quadrado latino (cada condicao uma vez em cada posicao):
+  S   sem politica
+  T   Tetragon LSM file_open + Override           (policies/tetragon-lsm.yaml, como esta no repositorio)
+  TN  a mesma politica + "action: NoPost"         (bloqueia sem gerar evento)
+  K   KubeArmor Block em /run/secrets/            (policies/kubearmor-block.yaml)
+  KP  Tetragon kprobe security_file_permission + Override, sem Sigkill   (NAO equivalente: a abertura passa, a leitura e negada)
+Antes de cada medicao o script espera a politica valer (o pod "outro" deixa de ler) e confere que o pod "api" continua lendo.
+Cargas, no pod "outro" (as mesmas do resultado 17):
+  LC  100000 x "read x < /run/secrets/token" no mesmo shell (abre arquivo sem criar processo; negadas quando ha regra)
+  LD  1000 x "cat /etc/hostname"   (cria processo; caminho fora da regra)
+  LE  1000 x "cat /run/secrets/token"   (cria processo; negadas quando ha regra)
+Tempo do relogio da VM. CPU = tempo de processador dos processos "tetragon" (3) e "kubearmor" (2) durante a carga.
+Eventos contados pelas metricas dos agentes Tetragon.
+Conferencia: com S, 0 falhas em todas as cargas; com T, TN, K e KP, 100000 de 100000 (LC) e 1000 de 1000 (LE) negadas,
+e 0 falhas em LD, nos 5 ciclos.
+
+== Tempo, em segundos: mediana (minimo - maximo) de 5 ciclos ==
+Carga | S sem politica     | T Tetragon LSM       | TN Tetragon LSM+NoPost | K KubeArmor Block  | KP Tetragon kprobe
+LC    |  9,2 (8,3-12,0)    |  11,0 (7,6-20,1)     |   7,5 (5,7-8,1)        |  7,6 (6,1-8,6)     | 11,9 (5,3-23,1)
+LD    | 85,9 (78,1-96,4)   |  95,6 (87,6-100,3)   |  82,2 (76,6-85,2)      | 84,0 (73,4-92,9)   | 87,2 (77,6-100,8)
+LE    | 83,3 (76,3-89,1)   | 118,9 (107,8-165,3)  |  85,9 (80,0-130,9)     | 87,2 (84,1-90,5)   | 93,0 (83,8-122,3)
+(Em LC, "sem politica" le o arquivo de fato; com regra a abertura falha logo. Por isso S nao e a referencia de LC.)
+
+Comparacao ciclo a ciclo (mesmo ciclo, mesma VM, minutos de distancia):
+  T contra K   LE: T mais lento nos 5 ciclos (+17 a +77 s; mediana +32 s, cerca de 36%)
+               LD: T mais lento nos 5 ciclos (+3 a +14 s; mediana +9 s, cerca de 11%)
+               LC: T mais lento nos 5 ciclos (+0,6 a +12,5 s; mediana +2,3 s)
+  TN contra K  LE: TN mais rapido em 4 de 5 (mediana -2,9 s); LD: 4 de 5 (-1,8 s); LC: 4 de 5 (-0,5 s). Na pratica, empate.
+  T contra TN  LE: T mais lento em 4 de 5 (mediana +26 s); LD: 5 de 5 (+15 s); LC: 5 de 5 (+3 s)
+  K contra S   LE: +5,4 s na mediana (K mais lento em 4 de 5); LD: -0,4 s (sem diferenca)
+
+== Processador dos agentes durante a carga, em segundos: mediana de 5 ciclos ==
+                         S      T      TN     K      KP
+LC   Tetragon            0,7    5,2    0,8    0,5    6,3
+     KubeArmor           0,7    1,3    1,1    1,4    1,2
+LD   Tetragon           38,7   47,3   36,6   36,8   40,4
+     KubeArmor          26,0   27,2   26,0   26,4   26,7
+LE   Tetragon           35,7   63,6   37,2   37,7   42,2
+     KubeArmor          26,3   30,6   26,7   30,4   27,7
+Custo da regra em processador, 1000 negacoes (LE), contra "sem politica":
+  KubeArmor Block: +4 s no KubeArmor.   Tetragon LSM: +28 s no Tetragon.   Tetragon LSM + NoPost: +1,5 s no Tetragon.
+Em LC, como fracao de um processador: Tetragon com T 47% (ate 66% num ciclo); KubeArmor com K 19%; Tetragon com TN 10%
+(sem politica: 8%).
+
+== Eventos do Tetragon durante a carga ==
+  LE (1000 negacoes, 1000 processos)   T: 29 a 37 mil eventos LSM.   TN: 0.   KP: 2000 (2 por negacao).
+  LC (100000 negacoes, 1 processo)     T: 65 a 115 mil mensagens saindo do kernel, das quais 19 a 95 mil PERDIDAS
+                                       (o agente nao deu conta de ler; contador de perdas do proprio Tetragon).
+                                       KP: 82 a 100 mil no total, das quais 19 a 96 mil perdidas.   TN: 0.
+  LD (nenhuma negacao)                 T: eventos LSM nos 5 ciclos, mesmo sem tocar no segredo: 4,6 a 7,3 mil em 3 ciclos;
+                                       47 e 117 mil nos outros 2 (em parte, contagem atrasada da carga anterior).
+Diagnostico separado (rt4, uma execucao) para entender o ultimo item, com a politica T ligada:
+  200 x cat /etc/hostname ANTES de qualquer negacao     0 eventos LSM
+  1 cat do segredo (negado)                            1073 eventos LSM
+  200 x cat /etc/hostname DEPOIS da negacao             207 eventos LSM
+  pod parado por 20 s                                   0 eventos
+  200 x cat /etc/hostname no pod api (fora da regra)    0 eventos; o pod api leu o proprio segredo em 10 de 10
+Ou seja: depois que acontece a primeira negacao num pod, as execucoes seguintes nesse pod continuam gerando eventos LSM
+mesmo abrindo arquivos fora da regra (cerca de 1 por processo neste teste). No resultado 18 os eventos extras traziam
+o numero do processo da negacao anterior, o que sugere que o ultimo evento e reenviado. O conteudo dos 207 nao foi conferido.
+Isso explica T ficar mais lento que S em LD, onde nada e negado. Outros pods nao sao afetados.
+
+== O que muda em relacao ao resultado 17 ==
+1. "Com a mesma regra, o Tetragon foi de 9% a 19% mais rapido que o KubeArmor" NAO se repetiu.
+   Com as condicoes intercaladas, a politica LSM do Tetragon como esta no repositorio ficou mais LENTA que o Block do
+   KubeArmor nos 5 ciclos: cerca de 36% nas 1000 negacoes (LE) e 11% nos 1000 cat fora da regra (LD).
+   Com NoPost na mesma politica, Tetragon e KubeArmor empatam.
+   Ressalva importante: os desenhos sao diferentes. No resultado 17 cada agente foi medido SOZINHO (o outro desligado);
+   aqui os dois estao ligados e so a regra muda. O que este resultado sustenta e: o custo da REGRA e maior no Tetragon
+   quando ela gera eventos, e igual quando nao gera. A comparacao "agente sozinho contra agente sozinho" nao foi refeita
+   de forma intercalada (exigiria desligar e religar os agentes entre as medicoes); a diferenca vista no resultado 17
+   ja existia sem politica nenhuma (37-38 s contra 47-49 s) e pode ser efeito de ordem.
+2. "94% contra 19% de CPU nas 100000 negacoes": a direcao se confirma, o tamanho nao. Agora: Tetragon 47% (mediana),
+   KubeArmor 19%. E a causa fica clara: e o registro do evento de cada negacao. Com NoPost o Tetragon cai para 10%,
+   igual a nao ter politica. O KubeArmor limita os alertas a 10 por segundo; o Tetragon nao limita e, nesse volume,
+   perde a maior parte dos eventos no caminho. A ressalva do resultado 17 (limite de alertas do KubeArmor) continua valendo.
+3. O custo do Block do KubeArmor se repetiu: +5,2 s por 1000 negacoes no resultado 17 e +5,4 s aqui.
+4. Continua valendo do resultado 17: as duas politicas negam a mesma coisa (conferido em todos os ciclos), e o grosso
+   do custo e criar processo com agente ligado. Com os DOIS agentes ligados, 1000 cat levam cerca de 85 s
+   (no resultado 17: 37 a 49 s com um agente so; 18 a 19 s sem agentes).
+5. NAO refeito aqui: as cargas L0, LA e LB do resultado 17 e o indicio 5 daquele arquivo (kprobe mais caro no caminho
+   de leitura ate em pod fora da regra). Seguem como estavam, com a ressalva da ordem.
+
+== Escolha pratica que sai daqui ==
+A politica LSM do Tetragon com evento (T) registra a tentativa, mas custa caro e gera milhares de eventos.
+Com NoPost (TN) custa o mesmo que o KubeArmor, mas nao registra nada: quem tentou ler o segredo nao aparece.
+O kprobe (KP) registra exatamente 2 eventos por negacao e custou menos que T em LE (+10 s contra +43 s sobre S),
+mas nao e a mesma regra (a abertura passa) e variou bastante entre ciclos.
+O KubeArmor bloqueia e registra, com limite de 10 alertas por segundo.
+
+== Limites ==
+- VM aninhada, uma sessao, 5 ciclos. Variacao alta em alguns pontos (T em LE: 108 a 165 s; KP em LC: 5 a 23 s).
+- Dois agentes ligados ao mesmo tempo: os tempos absolutos nao valem para um cluster com um agente so.
+- A carga da VM variou de 5 a 28 entre medicoes (o cluster kind parado ja deixa em 7 a 13).
+- Pontos fora da curva sem explicacao: TN em LE no ciclo 4 (130,9 s e 78,9 s de processador do Tetragon, sem eventos).
+- Numa das 5 conferencias da condicao T (ciclo 1) a leitura de controle do pod api voltou vazia. Nao se repetiu nas
+  outras 4 nem em 10 tentativas do diagnostico rt4; tratado como falha passageira do kubectl exec, sem prova.
+- A contagem de eventos por metricas atrasa: parte dos eventos de uma carga e contada na carga seguinte (ex.: T, ciclo 4).
+  Os numeros de eventos sao ordem de grandeza; tempo e processador sao as medidas principais.
+- Causa da enxurrada e do reenvio de eventos no gancho LSM: nao investigada.

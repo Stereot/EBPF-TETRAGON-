@@ -1,0 +1,64 @@
+20 - VM: papeis no mesmo pod (usuarios diferentes, regras diferentes), Tetragon x KubeArmor
+Data: 09/12/2026. VM tetragon-k8s (Ubuntu 24.04, kernel 6.8.0-147, BPF LSM ativo), kind 3 nos,
+Tetragon 1.7.0 e KubeArmor 1.7.6 ligados ao mesmo tempo.
+Origem: recomendacao da professora: "tentar definir papeis (diferentes usuarios no mesmo computador tem politicas diferentes)".
+Politica: policies/papeis/tetragon-papeis.yaml. Script: results/20-script.sh. Log bruto: results/20-log-bruto.txt
+(bloco "B papeis"; o bloco "A" do mesmo log e a revisao das politicas pareadas ANTES da correcao, ver policies/README.md).
+Uma rodada so: prova de viabilidade, sem medida de tempo.
+
+== Pergunta ==
+Dentro do MESMO pod, da para dar regras diferentes para usuarios Linux diferentes?
+Exemplo: o admin le o segredo, o dev le so a configuracao, o convidado nao le nada.
+
+== Cenario ==
+Pod "papeis" (busybox:1.37) no namespace pagamentos, com o segredo api-token montado em /run/secrets/.
+Usuarios criados no pod: admin (uid 2001), dev (uid 2002), convidado (uid 2003), alem do root (uid 0).
+Arquivos: /run/secrets/token (segredo), /srv/config.txt (configuracao), /srv/dono.txt (do admin), /etc/hostname (controle).
+Cada leitura e "su <usuario> -c 'cat <arquivo>'" dentro do pod.
+
+== Como o Tetragon reconhece o usuario ==
+No gancho LSM file_open, o segundo argumento le o uid de quem abre o arquivo:
+    - index: 1
+      type: "int"
+      source: "current_task"
+      resolve: "cred.uid.val"
+E o seletor combina caminho e uid (as duas condicoes precisam valer):
+  regra 1: caminho comeca com /run/secrets/  E  uid diferente de 2001  -> nega (Override, erro -1)
+  regra 2: caminho igual a /srv/config.txt   E  uid igual a 2003       -> nega
+Tambem foi testada a mesma regra com kprobe security_file_open, usando "data:" + "matchData" para o uid.
+
+== Resultado (LE = leu, NEGA = negado) ==
+Sem politica: todos leem tudo.
+
+Tetragon, gancho LSM (policies/papeis/tetragon-papeis.yaml):
+  usuario    | segredo | config | dono.txt | hostname
+  root       | NEGA    | LE     | LE       | (*)
+  admin      | LE      | LE     | LE       | LE
+  dev        | NEGA    | LE     | LE       | LE
+  convidado  | NEGA    | NEGA   | LE       | LE
+
+Tetragon, kprobe security_file_open com matchData: mesma matriz (root le o hostname normalmente).
+
+KubeArmor: nao tem campo de usuario nas regras de arquivo (so ownerOnly, fromSource e readOnly).
+O mais proximo, "ownerOnly" em /srv/dono.txt:
+  com action Block: negou /srv/dono.txt para TODOS, inclusive o dono (admin).
+  com action Allow: sem efeito (todos leram). Esperado: a postura padrao de arquivos do cluster e "audit"
+  (install/kubearmor-config.yaml); Allow so restringe com postura "block". Nao testado com postura "block".
+Apos remover as politicas: todos leem tudo de novo.
+
+(*) "root | hostname" deu rc=124 (tempo esgotado do kubectl exec) com a politica LSM do Tetragon e com o Block do
+KubeArmor. Nenhuma das duas regras cobre /etc/hostname, e com o kprobe a mesma leitura passou. Tratado como falha
+passageira do kubectl exec com a VM carregada, sem prova.
+
+== Conclusao ==
+- Tetragon: SIM. Da para definir papeis por usuario Linux no mesmo pod, combinando caminho e uid na mesma regra.
+  A matriz saiu exatamente como pedida (admin, dev e convidado com acessos diferentes; root tambem barrado no segredo).
+- KubeArmor 1.7.6: NAO por usuario. Ele separa por pod (selector) e por programa (fromSource), mas nao por uid.
+  O ownerOnly e outra coisa (dono do arquivo) e, neste cluster, nao deu o resultado de papel.
+
+== Limites ==
+- Uma rodada, um pod, sem medida de custo.
+- O papel e o uid DENTRO do conteiner. Quem e root no conteiner pode trocar de usuario (su admin) e ganhar o papel do
+  admin (nao testado; segue da propria regra, que olha so o uid); a regra separa usuarios, nao protege contra root. Para isso, o pod precisa rodar sem root (runAsNonRoot) e sem
+  permissao de trocar de usuario.
+- uid e numero: o mesmo numero pode ser outro nome em outra imagem.
