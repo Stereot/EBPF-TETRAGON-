@@ -4,6 +4,8 @@ Laboratório para comparar **Cilium Tetragon** e **KubeArmor** (com o **Falco** 
 
 **Relatório de experimentos:** [RELATORIO.md](RELATORIO.md) (também em [PDF](RELATORIO.pdf)), com método, resultados, análise e limitações.
 
+**Slides da apresentação final:** [SLIDES.pdf](SLIDES.pdf).
+
 Tudo roda em um cluster **kind** (Kubernetes dentro do Docker) numa máquina Linux ou VM. Em poucos comandos você instala o ambiente e roda demonstrações de 10 segundos a 1 minuto.
 
 ## O que você vai ver
